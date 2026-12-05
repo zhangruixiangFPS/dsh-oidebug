@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "title": { "en": "DSH Community Plugins", "zh": "DSH 社区插件" },
+  "description": { "en": "Community plugin indexes for the agent runtime.", "zh": "the agent runtime 的社区插件索引。" },
+  "plugins": [
+    {
+      "name": "@local/deepseek-oi-responses",
+      "title": { "en": "OI Responses Provider", "zh": "OI Responses 服务商" },
+      "description": {
+        "en": "Routes DSH model calls through the OpenAI Responses API at oi-debug.mywwzh.top. Includes a Settings page and streaming support.",
+        "zh": "将 DSH 模型请求接入 oi-debug.mywwzh.top 的 OpenAI Responses 接口，含设置页面与流式输出支持。"
+      },
+      "author": "zhangruixiangFPS",
+      "homepage": "https://github.com/zhangruixiangFPS/dsh-oidebug",
+      "repository": { "url": "https://github.com/zhangruixiangFPS/dsh-oidebug" },
+      "versions": [
+        {
+          "version": "1.0.1",
+          "publishTimestamp": 1764950400,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/zhangruixiangFPS/dsh-oidebug",
+            "commit": "0320903116fb088b2a4308e97f7c11bd60c1ffa1"
+          },
+          "engines": { "dsh": ">=0.2.2-rc.5" }
+        }
+      ]
+    }
+  ]
+}
