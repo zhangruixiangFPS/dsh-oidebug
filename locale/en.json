@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OpenAI Responses provider",
+    "description": "Routes DSH model calls through the OpenAI Responses API at oi-debug.mywwzh.top.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OpenAI Responses 服务商",
+    "description": "将 DSH 模型请求接入 oi-debug.mywwzh.top 的 OpenAI Responses 接口。",
+    "detail": "docs/DETAIL.md"
+  }
+}

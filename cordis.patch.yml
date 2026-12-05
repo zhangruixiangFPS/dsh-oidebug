@@ -1,0 +1,4 @@
+- insert:
+    - id: oi-responses
+      name: '@local/deepseek-oi-responses'
+      config: {}
