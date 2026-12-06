@@ -1,6 +1,9 @@
 /* Client half: a Settings card for the OI Responses provider. */
 window.__ModuleLoader__.load({
-  id: '@local/deepseek-oi-responses',
+  // The browser boot graph registers this bundle under the package name
+  // declared in package.json (`dsh-oidebug`). The factory id MUST match that
+  // entry id, otherwise client-modules reports "loaded without registering".
+  id: 'dsh-oidebug',
   factory(require) {
     const React = require('react')
     const h = React.createElement

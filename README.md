@@ -68,7 +68,7 @@ dsh plugin --profile web add github:zhangruixiangFPS/dsh-oidebug
 
 **其他方式（任选）**
 
-- 直接编辑凭据文件 `C:\Users\Administrator\.dsh\.credentials.yaml`，在顶层加：
+- 直接编辑你的 DSH 凭据文件（默认位于用户主目录下的 `.dsh/.credentials.yaml`，即 `%USERPROFILE%\.dsh\.credentials.yaml`），在顶层加：
   ```yaml
   version: 1
   refs:
