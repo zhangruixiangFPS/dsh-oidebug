@@ -30,25 +30,24 @@ deepseek-oi-responses-plugin/
 
 ## 安装
 
-### 方式一：Web 界面
-
-**Plugins → Add plugin**，选择本目录：
-`D:\dsh\workspace\deepseek-oi-responses-plugin`
-
-### 方式二：命令行
+### 命令行（推荐）
 
 ```sh
-dsh plugin install D:\dsh\workspace\deepseek-oi-responses-plugin
+dsh plugin --profile web add dsh-oidebug
 ```
 
-### 方式三：从压缩包安装
+或者让 agent 安装：
 
-先解压 `deepseek-oi-responses-plugin.zip`，再按上面两种方式选择解压后的目录。
+> 安装 npm 包 `dsh-oidebug`
 
-> 安装采用 `link:` 方式链接到本目录。**解压后不要删除或移动该目录**，否则插件失效。
-> 想长期稳定使用，请把目录放到一个固定位置再安装。
+安装后执行 `dsh plugin list`，确认 `oi-responses` 条目为 `active`。新开一个会话，在模型选择器里选择 **OI Responses** 下的任意模型即可使用。
 
-安装后执行 `dsh plugin list`，确认 `oi-responses` 条目为 `active`。
+### 从源码安装（开发）
+
+```sh
+git clone https://github.com/zhangruixiangFPS/dsh-oidebug.git
+dsh plugin --profile web add github:zhangruixiangFPS/dsh-oidebug
+```
 
 ## 配置 API Key
 

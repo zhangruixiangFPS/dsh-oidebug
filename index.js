@@ -1,5 +1,5 @@
 /**
- * @local/deepseek-oi-responses — Host plugin entry.
+ * dsh-oidebug — Host plugin entry.
  * Registers the OpenAI Responses adapter as provider route "oi-responses".
  */
 
@@ -9,7 +9,7 @@ import { PROVIDER } from './src/models.js'
 export { Config } from './config.js'
 
 export const inject = ['llm', 'credentials']
-export const name = 'deepseek-oi-responses'
+export const name = 'dsh-oidebug'
 
 export function apply(ctx, config) {
   const settings = config ?? {}

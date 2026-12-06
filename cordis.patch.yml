@@ -1,4 +1,4 @@
 - insert:
     - id: oi-responses
-      name: '@local/deepseek-oi-responses'
+      name: 'dsh-oidebug'
       config: {}

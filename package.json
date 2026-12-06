@@ -1,9 +1,27 @@
 {
-  "name": "@local/deepseek-oi-responses",
+  "name": "dsh-oidebug",
   "version": "1.0.1",
-  "description": "Routes DSH model calls through the OpenAI Responses API at oi-debug.mywwzh.top.",
-  "private": true,
+  "description": "OpenAI Responses API provider for DeepSeek Harness — routes model calls through oi-debug.mywwzh.top with a Settings page and streaming support.",
   "type": "module",
+  "license": "MIT",
+  "author": "zhangruixiangFPS",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zhangruixiangFPS/dsh-oidebug.git"
+  },
+  "homepage": "https://github.com/zhangruixiangFPS/dsh-oidebug",
+  "keywords": [
+    "deepseek",
+    "harness",
+    "dsh",
+    "dsh-plugin",
+    "openai-responses",
+    "llm",
+    "provider"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
