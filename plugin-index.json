@@ -20,7 +20,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/zhangruixiangFPS/dsh-oidebug",
-            "commit": "4dec7cfd75da18294bb8bcbe2b7c74fc42ac6bed"
+            "commit": "v1.0.2"
           },
           "engines": { "dsh": ">=0.2.2-rc.5" }
         },
