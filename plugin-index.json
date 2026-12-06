@@ -4,7 +4,7 @@
   "description": { "en": "Community plugin indexes for the agent runtime.", "zh": "the agent runtime 的社区插件索引。" },
   "plugins": [
     {
-      "name": "@local/deepseek-oi-responses",
+      "name": "dsh-oidebug",
       "title": { "en": "OI Responses Provider", "zh": "OI Responses 服务商" },
       "description": {
         "en": "Routes DSH model calls through the OpenAI Responses API at oi-debug.mywwzh.top. Includes a Settings page and streaming support.",
@@ -20,7 +20,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/zhangruixiangFPS/dsh-oidebug",
-            "commit": "0320903116fb088b2a4308e97f7c11bd60c1ffa1"
+            "commit": "895a3312f5d931ad80fda92c2e485f4801207572"
           },
           "engines": { "dsh": ">=0.2.2-rc.5" }
         }
