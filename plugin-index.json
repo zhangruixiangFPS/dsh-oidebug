@@ -15,6 +15,16 @@
       "repository": { "url": "https://github.com/zhangruixiangFPS/dsh-oidebug" },
       "versions": [
         {
+          "version": "1.1.0",
+          "publishTimestamp": 1796639761,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/zhangruixiangFPS/dsh-oidebug",
+            "commit": "v1.1.0"
+          },
+          "engines": { "dsh": ">=0.2.2-rc.5" }
+        },
+        {
           "version": "1.0.2",
           "publishTimestamp": 1796551320,
           "source": {

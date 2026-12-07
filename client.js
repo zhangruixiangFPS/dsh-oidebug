@@ -113,6 +113,71 @@ window.__ModuleLoader__.load({
       h('div', { style: { flex: '0 0 300px', maxWidth: '45%' } }, children),
     )
 
+    // --- Subagent model badge -------------------------------------------------
+    // Shown in the subagent catalog footer of the conversation header. It reads
+    // the model-selection projection of the current session and every direct
+    // child, so you can see which provider/model each agent is actually using.
+    const MODEL_LABEL = {
+      zh: { title: 'Agent 模型', none: '未记录', child: '子代理' },
+      en: { title: 'Agent models', none: 'none', child: 'subagent' },
+    }
+
+    function modelText(sel, t) {
+      if (!sel || !sel.provider || !sel.model) return t.none
+      const effort = sel.reasoningEffort ? ` · ${sel.reasoningEffort}` : ''
+      return `${sel.provider}/${sel.model}${effort}`
+    }
+
+    function AgentModelBadge({ sessionId, useProjection, useSessions, locale }) {
+      const lang = useLang(locale)
+      const t = MODEL_LABEL[lang] ?? MODEL_LABEL.en
+      const own = useProjection('modelSelection')
+      // Direct children from the parent session's subagent catalog projection.
+      const children = useSessions(state => {
+        const values = state.projectionsBySession?.[sessionId]?.values
+        return values?.subagentCatalog ?? EMPTY_CATALOG
+      })
+      const childIds = (children || []).filter(e => e && e.id).map(e => e.id)
+      return h('div', {
+        style: {
+          display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 10px',
+          fontSize: 11, lineHeight: '16px', color: T.secondary,
+        },
+        'data-oi-model-badge': '',
+      },
+        h('span', { style: { color: T.tertiary } }, `${t.title}:`),
+        h('span', {
+          style: {
+            padding: '1px 7px', borderRadius: T.radiusSm,
+            border: `0.5px solid ${T.border}`, background: T.layer1,
+            color: T.primary, fontFamily: 'inherit',
+          },
+          title: `${t.title}: ${modelText(own?.lastUsed, t)}`,
+        }, modelText(own?.lastUsed, t)),
+        childIds.map(id => h(ChildModel, {
+          key: id, id, useSessions, t,
+        })),
+      )
+    }
+
+    const EMPTY_CATALOG = []
+
+    function ChildModel({ id, useSessions, t }) {
+      const sel = useSessions(state => state.projectionsBySession?.[id]?.values?.modelSelection?.lastUsed)
+      const label = useSessions(state => {
+        const cat = state.projectionsBySession?.[id]?.values?.subagent
+        return cat?.label ?? id.slice(0, 8)
+      })
+      return h('span', {
+        style: {
+          padding: '1px 7px', borderRadius: T.radiusSm,
+          border: `0.5px solid ${T.border}`, background: 'transparent',
+          fontFamily: 'inherit',
+        },
+        title: `${t.child} ${label}`,
+      }, `${label}: ${modelText(sel, t)}`)
+    }
+
     function Card({ scope, locale }) {
       const lang = useLang(locale)
       const t = DICT[lang] ?? DICT.en
@@ -233,6 +298,16 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section', id: ENTRY, order: 40, label, inject,
         }, Card))
+
+        // Show which model each agent is using, in the subagent catalog footer.
+        // Only appears where the host declares the footer slot (root sessions).
+        ctx.slots.inject('conversation.session.header.actions.subagent.footer', () =>
+          ctx.slots.register({
+            name: 'conversation.session.header.actions.subagent.footer',
+            id: 'oi-agent-models',
+            order: 60,
+            inject: () => ({ locale: ctx.reflect.get('locale') }),
+          }, AgentModelBadge))
       },
     }
   },

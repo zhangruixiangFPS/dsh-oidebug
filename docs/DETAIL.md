@@ -37,6 +37,14 @@ that effort as the default and rejects any other value locally, before any
 network request is made. Actual model availability depends on the current
 subscription group.
 
+## Agent model display
+
+The plugin contributes a small badge to the subagent catalog footer in the
+conversation header. It shows the provider, model, and reasoning effort recorded
+for the current session and for each direct child agent, so you can see which
+model an agent is actually using at a glance. It is read-only and follows the
+session's model-selection state as agents run.
+
 ## Behavior and limits
 
 - Requests always use `stream: true`. The upstream keeps a shared queue and may
