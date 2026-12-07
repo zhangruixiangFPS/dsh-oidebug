@@ -39,11 +39,11 @@ subscription group.
 
 ## Agent model display
 
-The plugin contributes a small badge to the subagent catalog footer in the
-conversation header. It shows the provider, model, and reasoning effort recorded
-for the current session and for each direct child agent, so you can see which
-model an agent is actually using at a glance. It is read-only and follows the
-session's model-selection state as agents run.
+The plugin annotates the subagent catalog dropdown in the conversation header.
+The menu is widened, and each child agent row shows the provider, model, and
+reasoning effort that agent is actually using, directly beneath its name. The
+labels are read-only and follow each session's model-selection state as agents
+run.
 
 ## Behavior and limits
 

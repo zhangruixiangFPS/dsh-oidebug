@@ -113,69 +113,118 @@ window.__ModuleLoader__.load({
       h('div', { style: { flex: '0 0 300px', maxWidth: '45%' } }, children),
     )
 
-    // --- Subagent model badge -------------------------------------------------
-    // Shown in the subagent catalog footer of the conversation header. It reads
-    // the model-selection projection of the current session and every direct
-    // child, so you can see which provider/model each agent is actually using.
-    const MODEL_LABEL = {
-      zh: { title: 'Agent 模型', none: '未记录', child: '子代理' },
-      en: { title: 'Agent models', none: 'none', child: 'subagent' },
-    }
+    // --- Subagent model labels ------------------------------------------------
+    // The subagent dropdown is a host-owned component with no row-level slot.
+    // This footer mounts only while that dropdown is open; it widens the menu
+    // and injects the model used by each child next to that child's name.
+    const MODEL_NONE = { zh: '未记录模型', en: 'no model' }
+    const MENU_STYLE_ID = 'oi-subagent-model-style'
 
-    function modelText(sel, t) {
-      if (!sel || !sel.provider || !sel.model) return t.none
+    function modelText(sel, none) {
+      if (!sel || !sel.provider || !sel.model) return none
       const effort = sel.reasoningEffort ? ` · ${sel.reasoningEffort}` : ''
       return `${sel.provider}/${sel.model}${effort}`
     }
 
-    function AgentModelBadge({ sessionId, useProjection, useSessions, locale }) {
-      const lang = useLang(locale)
-      const t = MODEL_LABEL[lang] ?? MODEL_LABEL.en
-      const own = useProjection('modelSelection')
-      // Direct children from the parent session's subagent catalog projection.
-      const children = useSessions(state => {
-        const values = state.projectionsBySession?.[sessionId]?.values
-        return values?.subagentCatalog ?? EMPTY_CATALOG
+    function buildModelRows(projections, byId, sessionId, none) {
+      const values = projections?.[sessionId]?.values
+      const catalog = values?.subagentCatalog ?? EMPTY_LIST
+      return catalog.map(entry => {
+        const child = projections?.[entry.id]
+        const summary = byId?.[entry.id]
+        const description = entry.label || summary?.title
+        const name = (entry.mode === 'continuable' || entry.mode === 'external')
+          ? entry.name ?? entry.id : entry.id
+        return {
+          label: description || name,
+          model: modelText(child?.values?.modelSelection?.lastUsed, none),
+        }
       })
-      const childIds = (children || []).filter(e => e && e.id).map(e => e.id)
-      return h('div', {
-        style: {
-          display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 10px',
-          fontSize: 11, lineHeight: '16px', color: T.secondary,
-        },
-        'data-oi-model-badge': '',
-      },
-        h('span', { style: { color: T.tertiary } }, `${t.title}:`),
-        h('span', {
-          style: {
-            padding: '1px 7px', borderRadius: T.radiusSm,
-            border: `0.5px solid ${T.border}`, background: T.layer1,
-            color: T.primary, fontFamily: 'inherit',
-          },
-          title: `${t.title}: ${modelText(own?.lastUsed, t)}`,
-        }, modelText(own?.lastUsed, t)),
-        childIds.map(id => h(ChildModel, {
-          key: id, id, useSessions, t,
-        })),
-      )
     }
 
-    const EMPTY_CATALOG = []
+    const EMPTY_LIST = []
 
-    function ChildModel({ id, useSessions, t }) {
-      const sel = useSessions(state => state.projectionsBySession?.[id]?.values?.modelSelection?.lastUsed)
-      const label = useSessions(state => {
-        const cat = state.projectionsBySession?.[id]?.values?.subagent
-        return cat?.label ?? id.slice(0, 8)
-      })
-      return h('span', {
-        style: {
-          padding: '1px 7px', borderRadius: T.radiusSm,
-          border: `0.5px solid ${T.border}`, background: 'transparent',
-          fontFamily: 'inherit',
-        },
-        title: `${t.child} ${label}`,
-      }, `${label}: ${modelText(sel, t)}`)
+    function injectMenuStyles() {
+      if (document.getElementById(MENU_STYLE_ID)) return
+      const style = document.createElement('style')
+      style.id = MENU_STYLE_ID
+      style.textContent = [
+        '[data-subagent-panel]{min-width:460px!important;max-width:min(620px,80vw)!important}',
+        '[data-subagent-panel] [role="treeitem"]{min-height:38px!important}',
+        '[data-oi-model-row]{display:block!important;margin-top:2px!important;',
+        'font-size:10px!important;line-height:14px!important;opacity:.75!important;',
+        'white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;',
+        `color:${T.tertiary}!important;font-family:inherit!important}`,
+      ].join('')
+      document.head.appendChild(style)
+    }
+
+    function paintRows(root, rows) {
+      if (!root) return
+      const items = root.querySelectorAll('[role="treeitem"]')
+      for (const item of items) {
+        const aria = item.getAttribute('aria-label') || ''
+        const row = rows.find(r => r.label && aria.startsWith(r.label))
+        if (!row) continue
+        const spans = item.querySelectorAll('span')
+        let labelEl = null
+        for (const span of spans) {
+          if (span.children.length === 0 && span.textContent === row.label) { labelEl = span; break }
+        }
+        const host = labelEl?.parentElement
+        if (!host) continue
+        let tag = null
+        for (const child of host.children) {
+          if (child.getAttribute?.('data-oi-model-row') !== null) { tag = child; break }
+        }
+        if (!tag) {
+          tag = document.createElement('span')
+          tag.setAttribute('data-oi-model-row', '')
+          host.appendChild(tag)
+        }
+        if (tag.textContent !== row.model) tag.textContent = row.model
+      }
+    }
+
+    function AgentModelBadge({ sessionId, useSessions, locale }) {
+      const lang = useLang(locale)
+      const none = MODEL_NONE[lang] ?? MODEL_NONE.en
+      // Subscribe to the two stable store slices; derive rows outside the
+      // selector so useSyncExternalStore never sees a fresh array each call.
+      const projections = useSessions(state => state.projectionsBySession)
+      const byId = useSessions(state => state.byId)
+      const rows = buildModelRows(projections, byId, sessionId, none)
+      const rowsKey = rows.map(r => `${r.label}\0${r.model}`).join('\n')
+
+      React.useEffect(() => {
+        injectMenuStyles()
+        let observed = null
+        let observer = null
+        let stopped = false
+        const paint = () => paintRows(document.querySelector('[data-subagent-panel]'), rows)
+        const attach = () => {
+          if (stopped) return
+          const menu = document.querySelector('[data-subagent-panel]')
+          if (menu === null || menu === observed) { paint(); return }
+          observed = menu
+          if (observer !== null) observer.disconnect()
+          observer = new MutationObserver(paint)
+          observer.observe(menu, { childList: true, subtree: true })
+          paint()
+        }
+        attach()
+        // The menu is portalled on open, so poll briefly until it appears.
+        const retry = setInterval(attach, 150)
+        const stop = setTimeout(() => { clearInterval(retry) }, 4000)
+        return () => {
+          stopped = true
+          clearInterval(retry)
+          clearTimeout(stop)
+          if (observer !== null) observer.disconnect()
+        }
+      }, [rowsKey])
+
+      return null
     }
 
     function Card({ scope, locale }) {
@@ -299,8 +348,8 @@ window.__ModuleLoader__.load({
           name: 'settings.section', id: ENTRY, order: 40, label, inject,
         }, Card))
 
-        // Show which model each agent is using, in the subagent catalog footer.
-        // Only appears where the host declares the footer slot (root sessions).
+        // The footer mounts only while the subagent dropdown is open. It widens
+        // the menu and injects each child's model next to its name there.
         ctx.slots.inject('conversation.session.header.actions.subagent.footer', () =>
           ctx.slots.register({
             name: 'conversation.session.header.actions.subagent.footer',
