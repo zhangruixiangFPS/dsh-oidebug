@@ -8,7 +8,7 @@
 ## 文件结构
 
 ```text
-deepseek-oi-responses-plugin/
+dsh-oidebug/
 ├─ package.json          # bundle 声明
 ├─ cordis.patch.yml      # 安装时插入的插件条目与默认配置
 ├─ index.js              # Host 插件入口
