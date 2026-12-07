@@ -19,4 +19,6 @@ export const Config = z.object({
   baseURL: z.string().default('https://oi-debug.mywwzh.top/v1').volatile(),
   /** Per-request timeout in milliseconds. */
   timeoutMs: z.number().step(1).min(1000).default(180000).volatile(),
+  /** Account cookie for oi-debug.mywwzh.top, used only for the quota endpoint. */
+  quotaCookie: z.string().role('secret').default('').volatile(),
 })

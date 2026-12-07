@@ -12,9 +12,10 @@ import { toChunks } from './stream.js'
 import { failureFromException, failureFromResponse } from './errors.js'
 
 export class OiResponsesAdapter {
-  constructor(ctx, config) {
+  constructor(ctx, config, quota) {
     this.ctx = ctx
     this.config = config ?? {}
+    this.quota = quota
   }
 
   providerInfo(provider) {
@@ -98,6 +99,15 @@ export class OiResponsesAdapter {
     return this.#stream(options)
   }
 
+  async *#tappingRateLimits(events) {
+    for await (const event of events) {
+      if (this.quota && event?.event === 'codex.rate_limits' && event?.data) {
+        try { this.quota.recordRateLimits(event.data) } catch { /* ignore */ }
+      }
+      yield event
+    }
+  }
+
   async *#stream(options) {
     let controller
     let timer
@@ -152,7 +162,10 @@ export class OiResponsesAdapter {
         throw error
       }
 
-      const events = readEvents(response.body, controller.signal)
+      const rawEvents = readEvents(response.body, controller.signal)
+      // Piggyback on normal model calls: record rate-limit snapshots without
+      // issuing any extra request to the upstream.
+      const events = this.#tappingRateLimits(rawEvents)
       yield* toChunks(events, { signal: controller.signal })
     } catch (error) {
       yield { type: 'finish', reason: { kind: 'error', failure: failureFromException(error) } }

@@ -32,6 +32,20 @@ window.__ModuleLoader__.load({
         failed: '保存失败：',
         readonly: '此配置在当前档案中为只读',
         priority: '密钥优先级：此输入框 > 凭据引用（OI_RESPONSES_API_KEY）> 启动环境变量。更改立即生效。',
+        quotaTitle: '账户额度',
+        quotaDesc: '粘贴你在浏览器登录 oi-debug.mywwzh.top 后的 Cookie（F12 → 网络 → 复制请求头中的 Cookie），用于查询 5 小时与 30 天额度。Cookie 仅保存在本机，不会上传。',
+        quotaCookie: '账户 Cookie',
+        quotaSet: '已配置 Cookie。留空表示保持不变。',
+        quotaNone: '尚未配置 Cookie。',
+        quotaCheck: '检测登录并查看额度',
+        quotaChecking: '检测中…',
+        quotaFiveHour: '5 小时窗口',
+        quotaMonthly: '30 天窗口',
+        quotaGroup: '订阅组',
+        quotaUsed: '已用',
+        quotaLoginOk: '登录有效',
+        quotaLoginFail: '登录失效，请重新粘贴 Cookie',
+        quotaPill: '额度',
       },
       en: {
         title: 'OpenAI Responses',
@@ -54,6 +68,20 @@ window.__ModuleLoader__.load({
         failed: 'Save failed: ',
         readonly: 'Read-only in this profile',
         priority: 'Key priority: this field > credential ref (OI_RESPONSES_API_KEY) > launch environment. Changes apply immediately.',
+        quotaTitle: 'Account quota',
+        quotaDesc: 'Paste the Cookie from a browser session logged into oi-debug.mywwzh.top (F12 → Network → copy the Cookie request header). Used to read 5-hour and 30-day usage. The Cookie stays local.',
+        quotaCookie: 'Account Cookie',
+        quotaSet: 'A Cookie is configured. Leave blank to keep it.',
+        quotaNone: 'No Cookie configured yet.',
+        quotaCheck: 'Check login & quota',
+        quotaChecking: 'Checking…',
+        quotaFiveHour: '5-hour window',
+        quotaMonthly: '30-day window',
+        quotaGroup: 'Plan',
+        quotaUsed: 'used',
+        quotaLoginOk: 'Login valid',
+        quotaLoginFail: 'Login expired — paste a fresh Cookie',
+        quotaPill: 'Quota',
       },
     }
 
@@ -238,6 +266,9 @@ window.__ModuleLoader__.load({
       const [saving, setSaving] = React.useState(false)
       const [status, setStatus] = React.useState({ text: '', kind: '' })
       const [showKey, setShowKey] = React.useState(false)
+      const [quotaCookie, setQuotaCookie] = React.useState('')
+      const [quotaInfo, setQuotaInfo] = React.useState(null)
+      const [quotaChecking, setQuotaChecking] = React.useState(false)
 
       React.useEffect(() => {
         setBaseURL(value.baseURL ?? 'https://oi-debug.mywwzh.top/v1')
@@ -268,6 +299,26 @@ window.__ModuleLoader__.load({
           setSaving(false)
         }
       }
+
+      const checkQuota = async () => {
+        setQuotaChecking(true)
+        setQuotaInfo({ checking: true })
+        try {
+          // Save the cookie first if the user typed a new one.
+          if (quotaCookie.trim() !== '') await scope.set('quotaCookie', quotaCookie.trim())
+          const res = await fetch('/api/oi-responses/quota?refresh=1', { cache: 'no-store' })
+          const data = await res.json()
+          setQuotaInfo(data)
+          if (quotaCookie.trim() !== '') setQuotaCookie('')
+        } catch (error) {
+          setQuotaInfo({ ok: false, error: 'CLIENT_ERROR', message: error?.message ?? String(error) })
+        } finally {
+          setQuotaChecking(false)
+        }
+      }
+
+      const fmtPct = n => typeof n === 'number' ? `${n.toFixed(1)}%` : '—'
+      const cookieConfigured = Object.prototype.hasOwnProperty.call(userLayer, 'quotaCookie')
 
       const btn = (label, onClick, primary = false, disabled = false) => h('button', {
         type: 'button', onClick, disabled,
@@ -325,6 +376,43 @@ window.__ModuleLoader__.load({
           !canWrite ? h('span', { style: { fontSize: 12, color: T.warn } }, t.readonly) : null,
         ),
 
+        h('div', { style: { padding: '16px 0', borderBottom: `0.5px solid ${T.borderStrong}` } },
+          h('div', { style: { fontSize: 14, lineHeight: '20px', color: T.primary } }, t.quotaTitle),
+          h('div', { style: { marginTop: 4, color: T.secondary, fontSize: 12, lineHeight: '18px' } }, t.quotaDesc),
+          h('div', { style: { display: 'flex', gap: 6, marginTop: 10 } },
+            h('input', {
+              type: 'password', value: quotaCookie,
+              onChange: e => setQuotaCookie(e.target.value), onFocus: focus, onBlur: blur,
+              placeholder: cookieConfigured ? t.quotaSet : t.quotaNone,
+              style: inputStyle, autoComplete: 'off', spellCheck: false,
+            }),
+            btn(quotaChecking ? t.quotaChecking : t.quotaCheck, checkQuota, false, quotaChecking),
+          ),
+          quotaInfo && !quotaInfo.checking
+            ? h('div', {
+                style: {
+                  marginTop: 10, padding: '10px 12px', borderRadius: T.radiusSm,
+                  background: T.layer1, border: `0.5px solid ${T.border}`,
+                  fontSize: 12, lineHeight: '20px', color: T.secondary,
+                },
+              },
+                quotaInfo.ok
+                  ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+                      h('span', { style: { color: T.success } }, '✓ ' + t.quotaLoginOk),
+                      h('span', `${t.quotaFiveHour}: ${fmtPct(quotaInfo.value?.fiveHourPercent)} ${t.quotaUsed}`),
+                      h('span', `${t.quotaMonthly}: ${fmtPct(quotaInfo.value?.monthlyPercent)} ${t.quotaUsed}`),
+                      quotaInfo.value?.group ? h('span', `${t.quotaGroup}: ${quotaInfo.value.group}`) : null,
+                      quotaInfo.stream?.primaryUsedPercent != null
+                        ? h('span', { style: { color: T.tertiary, fontSize: 11 } },
+                            `API stream: ${fmtPct(quotaInfo.stream.primaryUsedPercent)} / ${quotaInfo.stream.windowMinutes ?? '?'}min`)
+                        : null,
+                    )
+                  : h('span', { style: { color: T.error } },
+                      '✗ ' + (quotaInfo.error === 'NO_COOKIE' ? t.quotaLoginFail : (quotaInfo.message ?? t.quotaLoginFail))),
+              )
+            : null,
+        ),
+
         h('div', {
           style: {
             marginTop: 16, padding: '10px 12px', borderRadius: T.radiusSm,
@@ -333,6 +421,42 @@ window.__ModuleLoader__.load({
           },
         }, t.priority),
       )
+    }
+
+    function useQuotaState() {
+      const [state, setState] = React.useState(null)
+      const load = React.useCallback(async () => {
+        try {
+          const res = await fetch('/api/oi-responses/quota-state', { cache: 'no-store' })
+          if (res.ok) setState(await res.json())
+        } catch { /* offline; keep last value */ }
+      }, [])
+      React.useEffect(() => {
+        load()
+        const timer = setInterval(load, 60_000)
+        return () => clearInterval(timer)
+      }, [load])
+      return state
+    }
+
+    function QuotaPill({ locale }) {
+      const lang = useLang(locale)
+      const t = DICT[lang] ?? DICT.en
+      const state = useQuotaState()
+      const pct = state?.fiveHourPercent ?? state?.primaryUsedPercent
+      if (typeof pct !== 'number') return null
+      const remaining = Math.max(0, 100 - pct)
+      const color = remaining < 20 ? T.error : remaining < 50 ? T.warn : T.success
+      return h('span', {
+        title: `${t.quotaFiveHour}: ${pct.toFixed(1)}% ${t.quotaUsed}`,
+        style: {
+          display: 'inline-flex', alignItems: 'center', gap: 4,
+          padding: '2px 8px', fontSize: 11, lineHeight: '16px',
+          color, background: T.layer1, border: `0.5px solid ${T.borderStrong}`,
+          borderRadius: 10, fontFamily: 'inherit', whiteSpace: 'nowrap',
+        },
+      }, `${t.quotaPill} ${remaining.toFixed(0)}%`)
+
     }
 
     return {
@@ -357,6 +481,16 @@ window.__ModuleLoader__.load({
             order: 60,
             inject: () => ({ locale: ctx.reflect.get('locale') }),
           }, AgentModelBadge))
+
+        // Always-on quota pill next to the composer (same seat as DSH's own
+        // usage pill). Reads cached state only — it never calls the network.
+        ctx.slots.inject('conversation.composer.dock', () =>
+          ctx.slots.register({
+            name: 'conversation.composer.dock',
+            id: 'oi-quota-pill',
+            order: 30,
+            inject: () => ({ locale: ctx.reflect.get('locale') }),
+          }, QuotaPill))
       },
     }
   },
