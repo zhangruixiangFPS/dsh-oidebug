@@ -56,6 +56,12 @@ window.__ModuleLoader__.load({
         quotaBrowserAuto: '自动',
         quotaBarColor: '进度条颜色',
         quotaBarColorDesc: '额度胶囊进度条的填充颜色（CSS 颜色值），默认白色。',
+        quotaAuto: '自动刷新额度',
+        quotaAutoDesc: '开启后每分钟自动刷新；关闭时用右侧按钮手动刷新。',
+        quotaRefresh: '刷新额度',
+        quotaOpenAccount: '在 oi-debug 打开账户页',
+        quotaChart: '每日 Token 用量（近 30 天）',
+        quotaNoChart: '暂无图表数据',
       },
       en: {
         title: 'OpenAI Responses',
@@ -102,6 +108,12 @@ window.__ModuleLoader__.load({
         quotaBrowserAuto: 'Auto',
         quotaBarColor: 'Bar colour',
         quotaBarColorDesc: 'Fill colour of the quota capsule bars (any CSS colour), white by default.',
+        quotaAuto: 'Auto-refresh quota',
+        quotaAutoDesc: 'When on, refresh every minute; when off, use the Refresh button.',
+        quotaRefresh: 'Refresh quota',
+        quotaOpenAccount: 'Open account page on oi-debug',
+        quotaChart: 'Daily token usage (last 30 days)',
+        quotaNoChart: 'No chart data yet',
       },
     }
 
@@ -293,12 +305,16 @@ window.__ModuleLoader__.load({
       const [grabStatus, setGrabStatus] = React.useState('')
       const [grabBrowser, setGrabBrowser] = React.useState('auto')
       const [barColor, setBarColor] = React.useState(value.quotaBarColor ?? '#ffffff')
+      const [autoRefresh, setAutoRefresh] = React.useState(value.quotaAutoRefresh !== false)
+      const [accountRev, setAccountRev] = React.useState(0)
+      const account = useAccountData(accountRev)
 
       React.useEffect(() => {
         setBaseURL(value.baseURL ?? 'https://oi-debug.mywwzh.top/v1')
         setTimeoutMs(String(value.timeoutMs ?? 180000))
         setBarColor(value.quotaBarColor ?? '#ffffff')
-      }, [value.baseURL, value.timeoutMs, value.quotaBarColor])
+        setAutoRefresh(value.quotaAutoRefresh !== false)
+      }, [value.baseURL, value.timeoutMs, value.quotaBarColor, value.quotaAutoRefresh])
 
       const userLayer = snapshot?.user && typeof snapshot.user === 'object' ? snapshot.user : {}
       const configured = Object.prototype.hasOwnProperty.call(userLayer, 'apiKey') || Boolean(value.apiKey)
@@ -316,6 +332,7 @@ window.__ModuleLoader__.load({
           if (Number.isFinite(num) && num >= 1000 && num !== value.timeoutMs) { await scope.set('timeoutMs', num); wrote = true }
           const c = barColor.trim()
           if (c && c !== value.quotaBarColor) { await scope.set('quotaBarColor', c); wrote = true }
+          if (autoRefresh !== (value.quotaAutoRefresh !== false)) { await scope.set('quotaAutoRefresh', autoRefresh); wrote = true }
           setApiKey('')
           setStatus(wrote
             ? { text: t.saved, kind: 'success' }
@@ -336,6 +353,7 @@ window.__ModuleLoader__.load({
           const res = await fetch('/api/oi-responses/quota?refresh=1', { cache: 'no-store' })
           const data = await res.json()
           setQuotaInfo(data)
+          setAccountRev(v => v + 1)
           if (quotaCookie.trim() !== '') setQuotaCookie('')
         } catch (error) {
           setQuotaInfo({ ok: false, error: 'CLIENT_ERROR', message: error?.message ?? String(error) })
@@ -382,6 +400,7 @@ window.__ModuleLoader__.load({
           // Refresh the quota display with the new cookie.
           const q = await fetch('/api/oi-responses/quota?refresh=1', { cache: 'no-store' })
           setQuotaInfo(await q.json())
+          setAccountRev(v => v + 1)
         } catch (error) {
           setGrabStatus(t.quotaGrabFail + (error?.message ?? String(error)))
         } finally {
@@ -450,6 +469,16 @@ window.__ModuleLoader__.load({
             }),
           )),
 
+        h(Row, { title: t.quotaAuto, description: t.quotaAutoDesc },
+          h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 } },
+            h('input', {
+              type: 'checkbox', checked: autoRefresh,
+              onChange: e => setAutoRefresh(e.target.checked),
+              style: { width: 16, height: 16, accentColor: T.brand, cursor: 'pointer' },
+            }),
+            autoRefresh ? t.quotaAuto : t.quotaRefresh,
+          )),
+
         h('div', {
           style: {
             display: 'flex', alignItems: 'center', gap: 14, paddingTop: 18,
@@ -513,6 +542,18 @@ window.__ModuleLoader__.load({
                       '✗ ' + (quotaInfo.error === 'NO_COOKIE' ? t.quotaLoginFail : (quotaInfo.message ?? t.quotaLoginFail))),
               )
             : null,
+          account
+            ? h('div', { style: { marginTop: 10 } },
+                account.expiry
+                  ? h('div', { style: { fontSize: 11, color: T.secondary } }, `订阅到期：${account.expiry}`)
+                  : null,
+                account.tokens
+                  ? h('div', { style: { display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 4, fontSize: 11, color: T.secondary } },
+                      Object.entries(account.tokens).map(([k, v]) => h('span', { key: k }, `${k}: ${v}`)))
+                  : null,
+                h(DailyTokenChart, { daily: account.daily }),
+              )
+            : null,
         ),
 
         h('div', {
@@ -533,12 +574,17 @@ window.__ModuleLoader__.load({
           if (res.ok) setState(await res.json())
         } catch { /* offline; keep last value */ }
       }, [])
+      const refresh = React.useCallback(async () => {
+        try {
+          const res = await fetch('/api/oi-responses/quota?refresh=1', { cache: 'no-store' })
+          if (res.ok) await res.json()
+          await load()
+        } catch { /* offline; keep last value */ }
+      }, [load])
       React.useEffect(() => {
         load()
-        const timer = setInterval(load, 60_000)
-        return () => clearInterval(timer)
       }, [load])
-      return state
+      return { state, refresh }
     }
 
     // One capsule progress bar styled to sit inside DSH's composer dock.
@@ -577,21 +623,94 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // Daily token chart: a compact SVG line/area graph from /account data.
+    function DailyTokenChart({ daily }) {
+      const rows = Array.isArray(daily) ? daily : []
+      if (rows.length === 0) return null
+      const w = 320, hgt = 72, pad = 4
+      const max = Math.max(1, ...rows.map(r => r.tokens))
+      const points = rows.map((r, i) => {
+        const x = pad + (rows.length === 1 ? 0 : i * (w - 2 * pad) / (rows.length - 1))
+        const y = pad + (hgt - 2 * pad) * (1 - r.tokens / max)
+        return { x, y, r }
+      })
+      const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
+      const area = `${line} L${points[points.length - 1].x.toFixed(1)},${hgt - pad} L${points[0].x.toFixed(1)},${hgt - pad} Z`
+      return h('div', { style: { marginTop: 12 } },
+        h('div', { style: { fontSize: 11, color: T.tertiary, marginBottom: 4 } }, '每日 Token'),
+        h('svg', { viewBox: `0 0 ${w} ${hgt}`, width: '100%', height: hgt, preserveAspectRatio: 'none', role: 'img' },
+          h('path', { d: area, fill: 'var(--dsw-alias-brand-primary)', opacity: 0.16 }),
+          h('path', { d: line, fill: 'none', stroke: 'var(--dsw-alias-brand-primary)', strokeWidth: 1.5, vectorEffect: 'non-scaling-stroke' }),
+        ),
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 9, color: T.tertiary, marginTop: 2 } },
+          h('span', null, rows[0].date),
+          h('span', null, `${rows.length}d`),
+          h('span', null, rows[rows.length - 1].date),
+        ),
+      )
+    }
+
+    function useAccountData(refreshKey) {
+      const [data, setData] = React.useState(null)
+      React.useEffect(() => {
+        let alive = true
+        fetch('/api/oi-responses/account', { cache: 'no-store' })
+          .then(r => r.ok ? r.json() : null)
+          .then(j => { if (alive && j?.ok) setData(j.value) })
+          .catch(() => {})
+        return () => { alive = false }
+      }, [refreshKey])
+      return data
+    }
+
     function QuotaPill({ locale, scope }) {
       const lang = useLang(locale)
       const t = DICT[lang] ?? DICT.en
-      const state = useQuotaState()
+      const { state, refresh } = useQuotaState()
       const snap = useScope(scope)
       const color = snap?.value?.quotaBarColor || '#ffffff'
+      const auto = snap?.value?.quotaAutoRefresh !== false
       const five = state?.fiveHourPercent ?? state?.primaryUsedPercent ?? null
       const month = state?.monthlyPercent ?? null
-      if (five === null && month === null) return null
+
+      React.useEffect(() => {
+        if (!auto) return undefined
+        const timer = setInterval(refresh, 60_000)
+        return () => clearInterval(timer)
+      }, [auto, refresh])
+
+      const openAccount = () => {
+        try { window.open('https://oi-debug.mywwzh.top/account', '_blank', 'noopener,noreferrer') }
+        catch { /* popup blocked */ }
+      }
+      const btn = (label, onClick, title) => h('button', {
+        type: 'button', onClick, title,
+        style: {
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          width: 20, height: 20, padding: 0, cursor: 'pointer',
+          color: T.secondary, background: 'transparent', border: 'none',
+          borderRadius: T.radiusSm, fontFamily: 'inherit', fontSize: 12,
+        },
+      }, label)
+
+      if (five === null && month === null) {
+        return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 4 } },
+          btn('↗', openAccount, t.quotaOpenAccount),
+          btn('⟳', refresh, t.quotaRefresh),
+        )
+      }
       return h('span', {
         style: { display: 'inline-flex', alignItems: 'center', gap: 5 },
         'data-oi-quota-bars': '',
       },
-        h(QuotaBar, { title: '5h', used: five, color }),
-        month !== null ? h(QuotaBar, { title: '30d', used: month, color }) : null,
+        h('span', {
+          style: { display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' },
+          onClick: openAccount, title: t.quotaOpenAccount,
+        },
+          h(QuotaBar, { title: '5h', used: five, color }),
+          month !== null ? h(QuotaBar, { title: '30d', used: month, color }) : null,
+        ),
+        btn('⟳', refresh, t.quotaRefresh),
       )
     }
 

@@ -123,6 +123,66 @@ export class QuotaState {
     }
   }
 
+  /**
+   * Fetch the /account page and parse the richer account data embedded there:
+   * subscription expiry, token totals and the daily-token series used by the
+   * site's own Chart.js graph. Returns { ok, value }.
+   */
+  async fetchAccount(cookie) {
+    if (typeof cookie !== 'string' || cookie.trim().length === 0) {
+      return { ok: false, error: 'NO_COOKIE', message: 'No account cookie configured.' }
+    }
+    try {
+      const res = await fetch('https://oi-debug.mywwzh.top/account', {
+        headers: { cookie: cookie.trim(), 'user-agent': UA, accept: 'text/html' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15_000),
+      })
+      if (res.status === 302 || res.status === 401 || res.status === 403) {
+        return { ok: false, error: 'NOT_LOGGED_IN', message: 'Account page requires login.' }
+      }
+      const html = await res.text()
+      if (!res.ok) return { ok: false, error: 'ACCOUNT_FETCH_FAILED', status: res.status }
+
+      const value = { expiry: null, tokens: null, daily: null }
+      const expiry = html.match(/订阅到期[：:]\s*([0-9]{4}-[0-9]{2}-[0-9]{2})/)
+      if (expiry) value.expiry = expiry[1]
+      const group = html.match(/class="group-pill"[^>]*>([^<]+)</)
+      if (group) value.group = group[1].trim()
+
+      // Token summary: three <div class="token-summary-item"><span>label</span><strong>value</strong>
+      const tokens = {}
+      const re = /<div class="token-summary-item">\s*<span>([^<]+)<\/span>\s*<strong>([^<]+)<\/strong>/g
+      for (const m of html.matchAll(re)) {
+        tokens[m[1].trim()] = m[2].trim()
+      }
+      if (Object.keys(tokens).length > 0) value.tokens = tokens
+
+      // Daily series: window.accountDailyTokenUsage=[{"date":"11-09","tokens":220759},...]
+      const dm = html.match(/accountDailyTokenUsage\s*=\s*(\[[\s\S]*?\])/)
+      if (dm) {
+        try {
+          const parsed = JSON.parse(dm[1])
+          if (Array.isArray(parsed)) {
+            value.daily = parsed
+              .map(item => ({ date: String(item.date ?? ''), tokens: Number(item.tokens) || 0 }))
+              .filter(item => item.date !== '')
+          }
+        } catch { /* malformed series; leave null */ }
+      }
+
+      Object.assign(this.state, { account: value, accountUpdatedAt: Date.now() })
+      this.#publish()
+      return { ok: true, value }
+    } catch (error) {
+      return {
+        ok: false,
+        error: 'ACCOUNT_TRANSPORT',
+        message: error instanceof Error ? error.message : String(error),
+      }
+    }
+  }
+
   invalidate() {
     this.cache = { at: 0, value: undefined }
   }

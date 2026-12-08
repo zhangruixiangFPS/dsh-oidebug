@@ -86,6 +86,18 @@ export function apply(ctx, config) {
     },
   })
 
+  // Rich account data from /account (subscription, token totals, daily chart).
+  const ACCOUNT_PATH = '/api/oi-responses/account'
+  const disposeAccountRoute = ctx.webServer.register({
+    kind: 'exact',
+    path: ACCOUNT_PATH,
+    async resource() {
+      const cookie = read('quotaCookie') ?? ''
+      const result = await quota.fetchAccount(cookie)
+      return json(result)
+    },
+  })
+
   // One-click cookie capture. Opening a login browser and waiting for sign-in
   // is a long operation, so it runs as a single in-flight job polled by the UI.
   const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -197,6 +209,7 @@ export function apply(ctx, config) {
   ctx.effect(() => () => {
     disposeRoute()
     disposeStateRoute()
+    disposeAccountRoute()
     disposeGrabRoute()
     disposeSaveRoute()
     handle()

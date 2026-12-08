@@ -23,4 +23,6 @@ export const Config = z.object({
   quotaCookie: z.string().role('secret').default('').volatile(),
   /** Fill colour of the quota capsules (any CSS colour, e.g. #ffffff). */
   quotaBarColor: z.string().default('#ffffff').volatile(),
+  /** Auto-refresh quota state every minute. */
+  quotaAutoRefresh: z.boolean().default(true).volatile(),
 })
