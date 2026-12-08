@@ -21,4 +21,6 @@ export const Config = z.object({
   timeoutMs: z.number().step(1).min(1000).default(180000).volatile(),
   /** Account cookie for oi-debug.mywwzh.top, used only for the quota endpoint. */
   quotaCookie: z.string().role('secret').default('').volatile(),
+  /** Fill colour of the quota capsules (any CSS colour, e.g. #ffffff). */
+  quotaBarColor: z.string().default('#ffffff').volatile(),
 })

@@ -54,6 +54,8 @@ window.__ModuleLoader__.load({
         quotaOr: '或手动粘贴：',
         quotaBrowser: '打开浏览器',
         quotaBrowserAuto: '自动',
+        quotaBarColor: '进度条颜色',
+        quotaBarColorDesc: '额度胶囊进度条的填充颜色（CSS 颜色值），默认白色。',
       },
       en: {
         title: 'OpenAI Responses',
@@ -98,6 +100,8 @@ window.__ModuleLoader__.load({
         quotaOr: 'or paste manually:',
         quotaBrowser: 'Open browser',
         quotaBrowserAuto: 'Auto',
+        quotaBarColor: 'Bar colour',
+        quotaBarColorDesc: 'Fill colour of the quota capsule bars (any CSS colour), white by default.',
       },
     }
 
@@ -288,11 +292,13 @@ window.__ModuleLoader__.load({
       const [grabbing, setGrabbing] = React.useState(false)
       const [grabStatus, setGrabStatus] = React.useState('')
       const [grabBrowser, setGrabBrowser] = React.useState('auto')
+      const [barColor, setBarColor] = React.useState(value.quotaBarColor ?? '#ffffff')
 
       React.useEffect(() => {
         setBaseURL(value.baseURL ?? 'https://oi-debug.mywwzh.top/v1')
         setTimeoutMs(String(value.timeoutMs ?? 180000))
-      }, [value.baseURL, value.timeoutMs])
+        setBarColor(value.quotaBarColor ?? '#ffffff')
+      }, [value.baseURL, value.timeoutMs, value.quotaBarColor])
 
       const userLayer = snapshot?.user && typeof snapshot.user === 'object' ? snapshot.user : {}
       const configured = Object.prototype.hasOwnProperty.call(userLayer, 'apiKey') || Boolean(value.apiKey)
@@ -308,6 +314,8 @@ window.__ModuleLoader__.load({
           if (b && b !== value.baseURL) { await scope.set('baseURL', b); wrote = true }
           const num = Number(timeoutMs)
           if (Number.isFinite(num) && num >= 1000 && num !== value.timeoutMs) { await scope.set('timeoutMs', num); wrote = true }
+          const c = barColor.trim()
+          if (c && c !== value.quotaBarColor) { await scope.set('quotaBarColor', c); wrote = true }
           setApiKey('')
           setStatus(wrote
             ? { text: t.saved, kind: 'success' }
@@ -429,6 +437,19 @@ window.__ModuleLoader__.load({
             onChange: e => setTimeoutMs(e.target.value), onFocus: focus, onBlur: blur, style: inputStyle,
           })),
 
+        h(Row, { title: t.quotaBarColor, description: t.quotaBarColorDesc },
+          h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+            h('input', {
+              type: 'color', value: /^#[0-9a-fA-F]{6}$/.test(barColor) ? barColor : '#ffffff',
+              onChange: e => setBarColor(e.target.value),
+              style: { width: 38, height: 30, padding: 2, cursor: 'pointer', background: T.layer1, border: `0.5px solid ${T.borderStrong}`, borderRadius: T.radiusSm },
+            }),
+            h('input', {
+              type: 'text', value: barColor, onChange: e => setBarColor(e.target.value),
+              onFocus: focus, onBlur: blur, style: inputStyle, spellCheck: false,
+            }),
+          )),
+
         h('div', {
           style: {
             display: 'flex', alignItems: 'center', gap: 14, paddingTop: 18,
@@ -520,45 +541,48 @@ window.__ModuleLoader__.load({
       return state
     }
 
-    // One white capsule progress bar. `used` is the consumed percentage;
-    // the fill shrinks as quota is consumed so the bar reads as "remaining".
-    function QuotaBar({ title, used }) {
+    // One capsule progress bar styled to sit inside DSH's composer dock.
+    // `used` is the consumed percentage; the fill shrinks as quota is used,
+    // so the bar reads as "remaining". The fill colour is configurable.
+    function QuotaBar({ title, used, color }) {
       const remaining = Math.max(0, Math.min(100, 100 - (used ?? 0)))
-      const fill = used === null || used === undefined ? T.tertiary
-        : remaining < 20 ? T.error : remaining < 50 ? T.warn : T.success
+      const fill = color || '#ffffff'
+      const track = 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,.28))'
       return h('span', {
         title,
         style: {
           display: 'inline-flex', alignItems: 'center', gap: 6,
-          padding: '2px 7px', borderRadius: 10,
-          background: '#ffffff', border: '0.5px solid rgba(0,0,0,.12)',
-          boxShadow: '0 1px 2px rgba(0,0,0,.12)',
+          padding: '2px 8px', borderRadius: 10,
+          background: 'var(--dsw-alias-bg-layer-1, transparent)',
+          border: `0.5px solid ${T.border}`,
           fontFamily: 'inherit', whiteSpace: 'nowrap',
-          color: '#202124', fontSize: 10, lineHeight: '14px',
+          color: T.secondary, fontSize: 10, lineHeight: '14px',
         },
       },
         h('span', null, title),
         h('span', {
           style: {
             position: 'relative', display: 'inline-block',
-            width: 44, height: 5, borderRadius: 3,
-            background: 'rgba(0,0,0,.10)', overflow: 'hidden',
+            width: 44, height: 4, borderRadius: 2,
+            background: track, overflow: 'hidden',
           },
         }, h('span', {
           style: {
             position: 'absolute', left: 0, top: 0, bottom: 0,
-            width: `${remaining}%`, borderRadius: 3, background: fill,
+            width: `${remaining}%`, borderRadius: 2, background: fill,
             transition: 'width .4s ease',
           },
         })),
-        h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, `${Math.round(remaining)}%`),
+        h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, `${remaining.toFixed(1)}%`),
       )
     }
 
-    function QuotaPill({ locale }) {
+    function QuotaPill({ locale, scope }) {
       const lang = useLang(locale)
       const t = DICT[lang] ?? DICT.en
       const state = useQuotaState()
+      const snap = useScope(scope)
+      const color = snap?.value?.quotaBarColor || '#ffffff'
       const five = state?.fiveHourPercent ?? state?.primaryUsedPercent ?? null
       const month = state?.monthlyPercent ?? null
       if (five === null && month === null) return null
@@ -566,8 +590,8 @@ window.__ModuleLoader__.load({
         style: { display: 'inline-flex', alignItems: 'center', gap: 5 },
         'data-oi-quota-bars': '',
       },
-        h(QuotaBar, { title: '5h', used: five }),
-        month !== null ? h(QuotaBar, { title: '30d', used: month }) : null,
+        h(QuotaBar, { title: '5h', used: five, color }),
+        month !== null ? h(QuotaBar, { title: '30d', used: month, color }) : null,
       )
     }
 
@@ -601,7 +625,7 @@ window.__ModuleLoader__.load({
             name: 'conversation.composer.dock',
             id: 'oi-quota-pill',
             order: 30,
-            inject: () => ({ locale: ctx.reflect.get('locale') }),
+            inject: () => ({ locale: ctx.reflect.get('locale'), scope }),
           }, QuotaPill))
       },
     }
