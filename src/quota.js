@@ -13,6 +13,65 @@ const CACHE_TTL_MS = 60_000
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
   + '(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0'
 
+/** Parse reset cards from the account page HTML. */
+function parseResetCards(html) {
+  const cards = []
+  const re = /<article class="quota-reset-card" data-reset-card-id="(\d+)">\s*<div><strong>([^<]+)<\/strong>\s*<small>([^<]+)<\/small>/g
+  for (const m of html.matchAll(re)) {
+    cards.push({ id: m[1], title: m[2].trim(), expires: m[3].trim() })
+  }
+  return cards
+}
+
+/** Fetch available reset cards from /account. */
+export async function fetchResetCards(cookie) {
+  if (typeof cookie !== 'string' || cookie.trim().length === 0) {
+    return { ok: false, error: 'NO_COOKIE', message: 'No account cookie configured.' }
+  }
+  try {
+    const res = await fetch('https://oi-debug.mywwzh.top/account', {
+      headers: { cookie: cookie.trim(), 'user-agent': UA, accept: 'text/html' },
+      redirect: 'manual', signal: AbortSignal.timeout(15_000),
+    })
+    if (res.status === 302 || res.status === 401 || res.status === 403) {
+      return { ok: false, error: 'NOT_LOGGED_IN', message: 'Account page requires login.' }
+    }
+    const html = await res.text()
+    return { ok: true, cards: parseResetCards(html) }
+  } catch (error) {
+    return { ok: false, error: 'RESET_LIST_TRANSPORT', message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** Use a reset card: prepare then confirm. Returns the upstream result. */
+export async function useResetCard(cookie, cardId) {
+  if (typeof cookie !== 'string' || cookie.trim().length === 0) {
+    return { ok: false, error: 'NO_COOKIE', message: 'No account cookie configured.' }
+  }
+  const id = String(cardId ?? '')
+  if (!/^\d+$/.test(id)) return { ok: false, error: 'INVALID_CARD', message: 'Invalid card id.' }
+  const H = { cookie: cookie.trim(), 'user-agent': UA, 'content-type': 'application/json', accept: 'application/json' }
+  try {
+    const prep = await fetch(`https://oi-debug.mywwzh.top/api/quota-reset-cards/${id}/prepare`, {
+      method: 'POST', headers: H, body: '{}', signal: AbortSignal.timeout(15_000),
+    })
+    const prepared = await prep.json()
+    if (prepared.code !== 200) {
+      return { ok: false, error: 'PREPARE_FAILED', message: prepared.msg || 'Prepare failed.' }
+    }
+    const used = await fetch(`https://oi-debug.mywwzh.top/api/quota-reset-cards/${id}/use`, {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ confirmation_token: prepared.confirmation_token }),
+      signal: AbortSignal.timeout(15_000),
+    })
+    const data = await used.json()
+    if (data.code !== 200) return { ok: false, error: 'USE_FAILED', message: data.msg || 'Use failed.' }
+    return { ok: true, message: data.msg || 'Reset card used.' }
+  } catch (error) {
+    return { ok: false, error: 'RESET_USE_TRANSPORT', message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
 /**
  * Fetch the model-status board from /api/model-status. The upstream returns a
  * public availability timeline per model (no cookie required). We pass through
@@ -180,7 +239,7 @@ export class QuotaState {
       const html = await res.text()
       if (!res.ok) return { ok: false, error: 'ACCOUNT_FETCH_FAILED', status: res.status }
 
-      const value = { expiry: null, tokens: null, daily: null }
+      const value = { expiry: null, tokens: null, daily: null, resetCards: parseResetCards(html) }
       const expiry = html.match(/订阅到期[：:]\s*([0-9]{4}-[0-9]{2}-[0-9]{2})/)
       if (expiry) value.expiry = expiry[1]
       const group = html.match(/class="group-pill"[^>]*>([^<]+)</)

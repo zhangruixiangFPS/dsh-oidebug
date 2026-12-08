@@ -6,7 +6,7 @@
 
 import { OiResponsesAdapter } from './src/adapter.js'
 import { PROVIDER } from './src/models.js'
-import { QuotaState, fetchModelStatus } from './src/quota.js'
+import { QuotaState, fetchModelStatus, fetchResetCards, useResetCard } from './src/quota.js'
 import { grabAccountCookie } from './src/cookie-grab.js'
 
 export { Config } from './config.js'
@@ -95,6 +95,25 @@ export function apply(ctx, config) {
       const cookie = read('quotaCookie') ?? ''
       const result = await quota.fetchAccount(cookie)
       return json(result)
+    },
+  })
+
+  // Reset cards: list (GET) and use (POST) via the two-step site flow.
+  const RESET_PATH = '/api/oi-responses/reset-cards'
+  const disposeResetRoute = ctx.webServer.register({
+    kind: 'exact',
+    path: RESET_PATH,
+    async handler(req, res) {
+      const cookie = read('quotaCookie') ?? ''
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        return sendJson(res, await fetchResetCards(cookie))
+      }
+      if (req.method !== 'POST') return sendJson(res, { ok: false, error: 'METHOD_NOT_ALLOWED' }, 405)
+      let body
+      try { body = await readJsonBody(req) } catch { return sendJson(res, { ok: false, error: 'INVALID_JSON' }, 400) }
+      const result = await useResetCard(cookie, body?.cardId)
+      if (result.ok) { quota.invalidate(); quota.state.account = undefined }
+      return sendJson(res, result)
     },
   })
 
@@ -218,6 +237,7 @@ export function apply(ctx, config) {
     disposeRoute()
     disposeStateRoute()
     disposeAccountRoute()
+    disposeResetRoute()
     disposeStatusRoute()
     disposeGrabRoute()
     disposeSaveRoute()

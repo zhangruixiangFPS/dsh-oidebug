@@ -69,6 +69,13 @@ window.__ModuleLoader__.load({
         modelStatusUptime: '可用率',
         modelStatusUpdated: '更新于',
         modelStatusLoading: '加载中…',
+        resetCards: '额度重置卡',
+        resetUse: '使用',
+        resetUsing: '使用中…',
+        resetUsed: '已使用，额度已重置',
+        resetFail: '使用失败：',
+        resetConfirm: '使用这张卡后额度立即重置且不可撤销，确定使用吗？',
+        openSide: '在侧边栏打开',
       },
       en: {
         title: 'OpenAI Responses',
@@ -128,6 +135,13 @@ window.__ModuleLoader__.load({
         modelStatusUptime: 'uptime',
         modelStatusUpdated: 'Updated',
         modelStatusLoading: 'Loading…',
+        resetCards: 'Reset cards',
+        resetUse: 'Use',
+        resetUsing: 'Using…',
+        resetUsed: 'Used — quota reset',
+        resetFail: 'Failed: ',
+        resetConfirm: 'Using this card resets the quota immediately and cannot be undone. Continue?',
+        openSide: 'Open in sidebar',
       },
     }
 
@@ -301,7 +315,7 @@ window.__ModuleLoader__.load({
       return null
     }
 
-    function Card({ scope, locale }) {
+    function Card({ scope, locale, sidebarRight }) {
       const lang = useLang(locale)
       const t = DICT[lang] ?? DICT.en
       const snapshot = useScope(scope)
@@ -566,9 +580,17 @@ window.__ModuleLoader__.load({
                       Object.entries(account.tokens).map(([k, v]) => h('span', { key: k }, `${k}: ${v}`)))
                   : null,
                 h(DailyTokenChart, { daily: account.daily, label: t.quotaChart }),
+                h(ResetCards, { cards: account.resetCards, locale, onUsed: () => setAccountRev(v => v + 1) }),
               )
             : null,
         ),
+
+        sidebarRight
+          ? h('div', { style: { marginTop: 10 } },
+              btn(t.openSide, () => {
+                try { sidebarRight.openTab(OI_STATUS_KIND) } catch { /* sidebar unavailable */ }
+              }))
+          : null,
 
         h(ModelStatusPanel, { locale }),
 
@@ -744,6 +766,19 @@ window.__ModuleLoader__.load({
       }
       const pct = n => typeof n === 'number' ? `${(n * 100).toFixed(1)}%` : '—'
       const stateColor = v => v === null ? 'rgba(127,127,127,.35)' : v ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-error-primary)'
+      // Collapse the upstream 672 half-hour cells to ~56 display cells.
+      const collapse = (values, target = 56) => {
+        if (!Array.isArray(values) || values.length <= target) return values ?? []
+        const out = []
+        const size = values.length / target
+        for (let i = 0; i < target; i++) {
+          const slice = values.slice(Math.floor(i * size), Math.max(Math.floor((i + 1) * size), Math.floor(i * size) + 1))
+          const known = slice.filter(v => v !== null)
+          // Any downtime in the bucket shows red; otherwise green; none => grey.
+          out.push(known.length === 0 ? null : known.every(Boolean))
+        }
+        return out
+      }
 
       return h('div', { style: { padding: '14px 0', borderBottom: `0.5px solid ${T.borderStrong}` } },
         h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
@@ -778,10 +813,10 @@ window.__ModuleLoader__.load({
                   h('span', null, m.name),
                   h('span', { style: { color: m.current === 'ok' ? T.success : T.error, fontSize: 11 } }, `${t.modelStatusUptime} 5h ${pct(m.uptime5h)} · 24h ${pct(m.uptime24h)}`),
                 ),
-                h('div', { style: { display: 'flex', gap: 1, marginTop: 5, height: 10 } },
-                  m.values.map((v, i) => h('span', {
+                h('div', { style: { display: 'flex', gap: 1, marginTop: 5, height: 9 } },
+                  collapse(m.values).map((v, i) => h('span', {
                     key: i,
-                    onMouseEnter: () => setCell(`${m.name} #${i}: ${v === null ? '—' : v ? 'OK' : 'down'}`),
+                    onMouseEnter: () => setCell(`${m.name}: ${v === null ? '—' : v ? 'OK' : 'down'}`),
                     onMouseLeave: () => setCell(null),
                     title: v === null ? 'no data' : v ? 'ok' : 'down',
                     style: { flex: 1, minWidth: 2, borderRadius: 1, background: stateColor(v), cursor: 'crosshair' },
@@ -794,6 +829,52 @@ window.__ModuleLoader__.load({
               )),
               cell ? h('div', { style: { marginTop: 4, fontSize: 10, color: T.tertiary } }, cell) : null,
             ),
+      )
+    }
+
+    function ResetCards({ cards, locale, onUsed }) {
+      const lang = useLang(locale)
+      const t = DICT[lang] ?? DICT.en
+      const [busy, setBusy] = React.useState(null)
+      const [msg, setMsg] = React.useState('')
+      if (!Array.isArray(cards) || cards.length === 0) return null
+      const use = async card => {
+        if (typeof window.confirm === 'function' && !window.confirm(t.resetConfirm)) return
+        setBusy(card.id); setMsg('')
+        try {
+          const res = await fetch('/api/oi-responses/reset-cards', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ cardId: card.id }),
+          })
+          const data = await res.json()
+          if (!data.ok) throw new Error(data.message ?? data.error ?? 'FAILED')
+          setMsg(t.resetUsed)
+          if (onUsed) onUsed()
+        } catch (error) {
+          setMsg(t.resetFail + (error?.message ?? String(error)))
+        } finally { setBusy(null) }
+      }
+      return h('div', { style: { marginTop: 12, paddingTop: 10, borderTop: `0.5px solid ${T.border}` } },
+        h('div', { style: { fontSize: 12, color: T.primary, marginBottom: 6 } }, t.resetCards),
+        cards.map(card => h('div', {
+          key: card.id,
+          style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '5px 0', borderBottom: `0.5px solid ${T.border}` },
+        },
+          h('div', { style: { minWidth: 0 } },
+            h('div', { style: { fontSize: 11, color: T.primary } }, card.title),
+            card.expires ? h('div', { style: { fontSize: 10, color: T.tertiary } }, card.expires) : null,
+          ),
+          h('button', {
+            type: 'button', disabled: busy !== null,
+            onClick: () => use(card),
+            style: {
+              cursor: busy === null ? 'pointer' : 'default', fontSize: 11, padding: '3px 10px',
+              color: 'var(--dsw-alias-bg-base)', background: T.brand, border: 'none',
+              borderRadius: T.radiusSm, fontFamily: 'inherit', opacity: busy !== null ? 0.6 : 1,
+            },
+          }, busy === card.id ? t.resetUsing : t.resetUse),
+        )),
+        msg ? h('div', { style: { marginTop: 6, fontSize: 10, color: msg.startsWith('✗') ? T.error : T.success } }, msg) : null,
       )
     }
 
@@ -888,11 +969,61 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // Right-sidebar page: a focused OI status view. Registered defensively so a
+    // host without the sidebar service still gets every other feature.
+    const OI_STATUS_KIND = 'oi-status'
+    const OI_STATUS_ID = 'dsh-oidebug/status'
+
+    function OiStatusBody({ locale }) {
+      const lang = useLang(locale)
+      const t = DICT[lang] ?? DICT.en
+      const { state } = useQuotaState()
+      const account = useAccountData(0)
+      return h('div', {
+        style: { padding: '10px 12px', color: T.primary, fontFamily: 'inherit', fontSize: 12 },
+        'data-oi-status-page': '',
+      },
+        h('h3', { style: { margin: '0 0 8px', fontSize: 14 } }, t.modelStatus),
+        h(QuotaBar, { title: '5h', used: state?.fiveHourPercent ?? state?.primaryUsedPercent ?? null, color: '#ffffff' }),
+        h(QuotaBar, { title: '30d', used: state?.monthlyPercent ?? null, color: '#ffffff' }),
+        account
+          ? h('div', { style: { marginTop: 10 } },
+              account.expiry ? h('div', { style: { color: T.secondary } }, `订阅到期：${account.expiry}`) : null,
+              account.tokens ? h('div', { style: { color: T.secondary, marginTop: 4 } }, Object.entries(account.tokens).map(([k, v]) => `${k}: ${v}`).join(' · ')) : null,
+              h(DailyTokenChart, { daily: account.daily, label: t.quotaChart }),
+              h(ResetCards, { cards: account.resetCards, locale }),
+            )
+          : null,
+        h(ModelStatusPanel, { locale }),
+      )
+    }
+
+    function registerSidebarPage(ctx) {
+      if (!ctx.sidebarRightTabs || !ctx.slots) return
+      try {
+        ctx.effect(() => ctx.sidebarRightTabs.register({
+          id: OI_STATUS_ID,
+          kind: OI_STATUS_KIND,
+          priority: 'extension',
+          title: () => 'OI Status',
+        }), 'dsh-oidebug: status tab type')
+        ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
+          { name: 'sidebar.right.pane.tab', key: OI_STATUS_ID, inject: () => ({ locale: ctx.reflect.get('locale') }) },
+          OiStatusBody,
+        )), 'dsh-oidebug: status tab body')
+        ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
+          { name: 'sidebar.right.pane.tab.title', key: OI_STATUS_ID },
+          () => h('span', null, 'OI'),
+        )), 'dsh-oidebug: status tab title')
+      } catch { /* sidebar unavailable; page registration is optional */ }
+    }
+
     return {
       inject: ['slots', 'configForms'],
       apply(ctx) {
+        const sidebarRight = ctx.get('sidebarRight')
         const scope = ctx.configForms.get(ENTRY)
-        const inject = () => ({ scope, locale: ctx.reflect.get('locale') })
+        const inject = () => ({ scope, locale: ctx.reflect.get('locale'), sidebarRight })
         const label = () => {
           const active = ctx.reflect.get('locale')?.getSnapshot?.().active
           return active === 'zh' || active === 'zh-CN' ? 'OI Responses 服务' : 'OI Responses'
@@ -900,6 +1031,8 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section', id: ENTRY, order: 40, label, inject,
         }, Card))
+
+        registerSidebarPage(ctx)
 
         // The footer mounts only while the subagent dropdown is open. It widens
         // the menu and injects each child's model next to its name there.
