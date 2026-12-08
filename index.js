@@ -123,6 +123,7 @@ export function apply(ctx, config) {
         return sendJson(res, {
           ok: true, active: true, status: grabbing.status,
           done: grabbing.done, error: grabbing.error,
+          result: grabbing.result,
         })
       }
       if (req.method === 'DELETE') {
