@@ -551,7 +551,7 @@ window.__ModuleLoader__.load({
                   ? h('div', { style: { display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 4, fontSize: 11, color: T.secondary } },
                       Object.entries(account.tokens).map(([k, v]) => h('span', { key: k }, `${k}: ${v}`)))
                   : null,
-                h(DailyTokenChart, { daily: account.daily }),
+                h(DailyTokenChart, { daily: account.daily, label: t.quotaChart }),
               )
             : null,
         ),
@@ -623,24 +623,70 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // Daily token chart: a compact SVG line/area graph from /account data.
-    function DailyTokenChart({ daily }) {
+    // Interactive daily token chart: hover for a crosshair + value tooltip,
+    // click to pin a day. All hover state is local to this component.
+    function DailyTokenChart({ daily, label }) {
       const rows = Array.isArray(daily) ? daily : []
+      const [hover, setHover] = React.useState(null)
+      const [pinned, setPinned] = React.useState(null)
       if (rows.length === 0) return null
-      const w = 320, hgt = 72, pad = 4
+      const w = 320, hgt = 84, pad = 8
       const max = Math.max(1, ...rows.map(r => r.tokens))
       const points = rows.map((r, i) => {
-        const x = pad + (rows.length === 1 ? 0 : i * (w - 2 * pad) / (rows.length - 1))
+        const x = pad + (rows.length === 1 ? (w - 2 * pad) / 2 : i * (w - 2 * pad) / (rows.length - 1))
         const y = pad + (hgt - 2 * pad) * (1 - r.tokens / max)
-        return { x, y, r }
+        return { x, y, r, i }
       })
       const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
       const area = `${line} L${points[points.length - 1].x.toFixed(1)},${hgt - pad} L${points[0].x.toFixed(1)},${hgt - pad} Z`
+      const active = hover !== null ? hover : pinned
+      const activePoint = active !== null ? points[active] : null
+      const fmt = n => n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n)
+
+      const onMove = e => {
+        const rect = e.currentTarget.getBoundingClientRect()
+        if (rect.width === 0) return
+        const x = ((e.clientX - rect.left) / rect.width) * w
+        let best = 0, bestD = Infinity
+        for (const p of points) {
+          const d = Math.abs(p.x - x)
+          if (d < bestD) { bestD = d; best = p.i }
+        }
+        setHover(best)
+      }
+      const onClick = () => { if (hover !== null) setPinned(pinned === hover ? null : hover) }
+
       return h('div', { style: { marginTop: 12 } },
-        h('div', { style: { fontSize: 11, color: T.tertiary, marginBottom: 4 } }, '每日 Token'),
-        h('svg', { viewBox: `0 0 ${w} ${hgt}`, width: '100%', height: hgt, preserveAspectRatio: 'none', role: 'img' },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: T.tertiary, marginBottom: 4 } },
+          h('span', null, label ?? '每日 Token'),
+          activePoint
+            ? h('span', { style: { color: T.primary, fontVariantNumeric: 'tabular-nums' } },
+                `${activePoint.r.date} · ${fmt(activePoint.r.tokens)}` + (pinned !== null && hover === null ? ' 📌' : ''))
+            : null,
+        ),
+        h('svg', {
+          viewBox: `0 0 ${w} ${hgt}`, width: '100%', height: hgt,
+          preserveAspectRatio: 'none', role: 'img',
+          style: { cursor: 'crosshair', display: 'block' },
+          onMouseMove: onMove,
+          onMouseLeave: () => setHover(null),
+          onClick,
+        },
           h('path', { d: area, fill: 'var(--dsw-alias-brand-primary)', opacity: 0.16 }),
           h('path', { d: line, fill: 'none', stroke: 'var(--dsw-alias-brand-primary)', strokeWidth: 1.5, vectorEffect: 'non-scaling-stroke' }),
+          activePoint
+            ? h('line', {
+                x1: activePoint.x, y1: pad, x2: activePoint.x, y2: hgt - pad,
+                stroke: T.tertiary, strokeWidth: 1, strokeDasharray: '3 3', vectorEffect: 'non-scaling-stroke',
+              })
+            : null,
+          activePoint
+            ? h('circle', {
+                cx: activePoint.x, cy: activePoint.y, r: 3.5,
+                fill: 'var(--dsw-alias-brand-primary)', stroke: '#ffffff',
+                strokeWidth: 1.5, vectorEffect: 'non-scaling-stroke',
+              })
+            : null,
         ),
         h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 9, color: T.tertiary, marginTop: 2 } },
           h('span', null, rows[0].date),
@@ -679,9 +725,15 @@ window.__ModuleLoader__.load({
         return () => clearInterval(timer)
       }, [auto, refresh])
 
+      const accountUrl = 'https://oi-debug.mywwzh.top/account'
       const openAccount = () => {
-        try { window.open('https://oi-debug.mywwzh.top/account', '_blank', 'noopener,noreferrer') }
-        catch { /* popup blocked */ }
+        const anchor = document.createElement('a')
+        anchor.href = accountUrl
+        anchor.target = '_blank'
+        anchor.rel = 'noopener noreferrer'
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
       }
       const btn = (label, onClick, title) => h('button', {
         type: 'button', onClick, title,
