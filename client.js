@@ -44,8 +44,14 @@ window.__ModuleLoader__.load({
         quotaGroup: '订阅组',
         quotaUsed: '已用',
         quotaLoginOk: '登录有效',
-        quotaLoginFail: '登录失效，请重新粘贴 Cookie',
+        quotaLoginFail: '登录失效，请重新抓取 Cookie',
         quotaPill: '额度',
+        quotaGrab: '一键抓取 Cookie',
+        quotaGrabbing: '请在弹出的浏览器中登录…',
+        quotaGrabOpen: '登录窗口已打开，请完成登录',
+        quotaGrabDone: 'Cookie 已抓取并保存',
+        quotaGrabFail: '抓取失败：',
+        quotaOr: '或手动粘贴：',
       },
       en: {
         title: 'OpenAI Responses',
@@ -80,8 +86,14 @@ window.__ModuleLoader__.load({
         quotaGroup: 'Plan',
         quotaUsed: 'used',
         quotaLoginOk: 'Login valid',
-        quotaLoginFail: 'Login expired — paste a fresh Cookie',
+        quotaLoginFail: 'Login expired — capture a fresh Cookie',
         quotaPill: 'Quota',
+        quotaGrab: 'Capture Cookie automatically',
+        quotaGrabbing: 'Sign in in the browser window…',
+        quotaGrabOpen: 'Login window opened — please sign in',
+        quotaGrabDone: 'Cookie captured and saved',
+        quotaGrabFail: 'Capture failed: ',
+        quotaOr: 'or paste manually:',
       },
     }
 
@@ -269,6 +281,8 @@ window.__ModuleLoader__.load({
       const [quotaCookie, setQuotaCookie] = React.useState('')
       const [quotaInfo, setQuotaInfo] = React.useState(null)
       const [quotaChecking, setQuotaChecking] = React.useState(false)
+      const [grabbing, setGrabbing] = React.useState(false)
+      const [grabStatus, setGrabStatus] = React.useState('')
 
       React.useEffect(() => {
         setBaseURL(value.baseURL ?? 'https://oi-debug.mywwzh.top/v1')
@@ -314,6 +328,46 @@ window.__ModuleLoader__.load({
           setQuotaInfo({ ok: false, error: 'CLIENT_ERROR', message: error?.message ?? String(error) })
         } finally {
           setQuotaChecking(false)
+        }
+      }
+
+      const grabCookie = async () => {
+        setGrabbing(true)
+        setGrabStatus(t.quotaGrabOpen)
+        try {
+          const start = await fetch('/api/oi-responses/grab-cookie', { method: 'POST', cache: 'no-store' })
+          const started = await start.json()
+          if (!started.ok) throw new Error(started.error ?? 'GRAB_START_FAILED')
+          // Poll until the Host finishes the login/capture job.
+          let result = null
+          for (let i = 0; i < 240; i++) {
+            await new Promise(r => setTimeout(r, 1000))
+            const res = await fetch('/api/oi-responses/grab-cookie', { cache: 'no-store' })
+            const data = await res.json()
+            if (typeof data.status === 'string' && data.status !== '') setGrabStatus(data.status)
+            if (data.done) { result = data; break }
+          }
+          if (result === null) throw new Error('TIMEOUT')
+          const cookie = result.result?.cookie
+          if (!result.ok || !result.result?.ok || !cookie) {
+            throw new Error(result.error ?? result.result?.message ?? result.status ?? 'GRAB_FAILED')
+          }
+          const save = await fetch('/api/oi-responses/save-cookie', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ cookie }),
+          })
+          const saved = await save.json()
+          if (!saved.ok) throw new Error(saved.message ?? saved.error ?? 'SAVE_FAILED')
+          setGrabStatus(t.quotaGrabDone)
+          setQuotaInfo(null)
+          // Refresh the quota display with the new cookie.
+          const q = await fetch('/api/oi-responses/quota?refresh=1', { cache: 'no-store' })
+          setQuotaInfo(await q.json())
+        } catch (error) {
+          setGrabStatus(t.quotaGrabFail + (error?.message ?? String(error)))
+        } finally {
+          setGrabbing(false)
         }
       }
 
@@ -379,7 +433,14 @@ window.__ModuleLoader__.load({
         h('div', { style: { padding: '16px 0', borderBottom: `0.5px solid ${T.borderStrong}` } },
           h('div', { style: { fontSize: 14, lineHeight: '20px', color: T.primary } }, t.quotaTitle),
           h('div', { style: { marginTop: 4, color: T.secondary, fontSize: 12, lineHeight: '18px' } }, t.quotaDesc),
-          h('div', { style: { display: 'flex', gap: 6, marginTop: 10 } },
+          h('div', { style: { display: 'flex', gap: 6, marginTop: 10, alignItems: 'center' } },
+            btn(grabbing ? t.quotaGrabbing : t.quotaGrab, grabCookie, true, grabbing),
+          ),
+          grabbing || grabStatus
+            ? h('div', { style: { marginTop: 6, fontSize: 11, lineHeight: '16px', color: T.secondary } }, grabStatus)
+            : null,
+          h('div', { style: { marginTop: 8, fontSize: 11, color: T.tertiary } }, t.quotaOr),
+          h('div', { style: { display: 'flex', gap: 6, marginTop: 4 } },
             h('input', {
               type: 'password', value: quotaCookie,
               onChange: e => setQuotaCookie(e.target.value), onFocus: focus, onBlur: blur,
@@ -439,24 +500,55 @@ window.__ModuleLoader__.load({
       return state
     }
 
+    // One white capsule progress bar. `used` is the consumed percentage;
+    // the fill shrinks as quota is consumed so the bar reads as "remaining".
+    function QuotaBar({ title, used }) {
+      const remaining = Math.max(0, Math.min(100, 100 - (used ?? 0)))
+      const fill = used === null || used === undefined ? T.tertiary
+        : remaining < 20 ? T.error : remaining < 50 ? T.warn : T.success
+      return h('span', {
+        title,
+        style: {
+          display: 'inline-flex', alignItems: 'center', gap: 6,
+          padding: '2px 7px', borderRadius: 10,
+          background: '#ffffff', border: '0.5px solid rgba(0,0,0,.12)',
+          boxShadow: '0 1px 2px rgba(0,0,0,.12)',
+          fontFamily: 'inherit', whiteSpace: 'nowrap',
+          color: '#202124', fontSize: 10, lineHeight: '14px',
+        },
+      },
+        h('span', null, title),
+        h('span', {
+          style: {
+            position: 'relative', display: 'inline-block',
+            width: 44, height: 5, borderRadius: 3,
+            background: 'rgba(0,0,0,.10)', overflow: 'hidden',
+          },
+        }, h('span', {
+          style: {
+            position: 'absolute', left: 0, top: 0, bottom: 0,
+            width: `${remaining}%`, borderRadius: 3, background: fill,
+            transition: 'width .4s ease',
+          },
+        })),
+        h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, `${Math.round(remaining)}%`),
+      )
+    }
+
     function QuotaPill({ locale }) {
       const lang = useLang(locale)
       const t = DICT[lang] ?? DICT.en
       const state = useQuotaState()
-      const pct = state?.fiveHourPercent ?? state?.primaryUsedPercent
-      if (typeof pct !== 'number') return null
-      const remaining = Math.max(0, 100 - pct)
-      const color = remaining < 20 ? T.error : remaining < 50 ? T.warn : T.success
+      const five = state?.fiveHourPercent ?? state?.primaryUsedPercent ?? null
+      const month = state?.monthlyPercent ?? null
+      if (five === null && month === null) return null
       return h('span', {
-        title: `${t.quotaFiveHour}: ${pct.toFixed(1)}% ${t.quotaUsed}`,
-        style: {
-          display: 'inline-flex', alignItems: 'center', gap: 4,
-          padding: '2px 8px', fontSize: 11, lineHeight: '16px',
-          color, background: T.layer1, border: `0.5px solid ${T.borderStrong}`,
-          borderRadius: 10, fontFamily: 'inherit', whiteSpace: 'nowrap',
-        },
-      }, `${t.quotaPill} ${remaining.toFixed(0)}%`)
-
+        style: { display: 'inline-flex', alignItems: 'center', gap: 5 },
+        'data-oi-quota-bars': '',
+      },
+        h(QuotaBar, { title: '5h', used: five }),
+        month !== null ? h(QuotaBar, { title: '30d', used: month }) : null,
+      )
     }
 
     return {

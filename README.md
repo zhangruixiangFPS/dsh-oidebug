@@ -66,20 +66,6 @@ dsh plugin --profile web add github:zhangruixiangFPS/dsh-oidebug
 - `baseURL`：上游地址（默认 `https://oi-debug.mywwzh.top/v1`）
 - `timeoutMs`：请求超时（默认 180000）
 
-## 账户额度（5 小时 / 30 天）
-
-在 **设置 → OI Responses → 账户额度** 里，粘贴你在浏览器登录 `oi-debug.mywwzh.top` 后的 Cookie，点「检测登录并查看额度」即可查看：
-
-- **5 小时窗口**已用百分比
-- **30 天窗口**已用百分比
-- 订阅组（如 Pro 订阅）
-
-获取 Cookie：浏览器打开并登录该站 → `F12` →「网络」→ 刷新 → 点任意一条 `oi-debug.mywwzh.top` 的请求 →「标头」→ 复制 `Cookie:` 整行值。
-
-Cookie 只保存在本机设置（遮蔽显示），仅用于请求该站 `/api/quota`，不会发往别处。点击「检测」才会查询一次；平时不轮询。
-
-此外，输入框下方的**常驻额度胶囊**会显示最近一次已知额度：它从模型请求自带的上游流事件里搭便车读取（`codex.rate_limits`），**不产生任何额外请求**。
-
 **其他方式（任选）**
 
 - 直接编辑你的 DSH 凭据文件（默认位于用户主目录下的 `.dsh/.credentials.yaml`，即 `%USERPROFILE%\.dsh\.credentials.yaml`），在顶层加：

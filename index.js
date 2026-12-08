@@ -7,6 +7,7 @@
 import { OiResponsesAdapter } from './src/adapter.js'
 import { PROVIDER } from './src/models.js'
 import { QuotaState } from './src/quota.js'
+import { grabAccountCookie } from './src/cookie-grab.js'
 
 export { Config } from './config.js'
 
@@ -16,6 +17,7 @@ export const name = 'dsh-oidebug'
 export function apply(ctx, config) {
   const settings = config ?? {}
   const quota = new QuotaState()
+  let grabbing = null
 
   const adapter = new OiResponsesAdapter(ctx, settings, quota)
   const handle = ctx.llm.registerAdapter([PROVIDER], adapter)
@@ -84,9 +86,78 @@ export function apply(ctx, config) {
     },
   })
 
+  // One-click cookie capture. Opening a login browser and waiting for sign-in
+  // is a long operation, so it runs as a single in-flight job polled by the UI.
+  const json = (body, status = 200) => new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  })
+
+  const GRAB_PATH = '/api/oi-responses/grab-cookie'
+  const disposeGrabRoute = ctx.webServer.register({
+    kind: 'exact',
+    path: GRAB_PATH,
+    async resource(request) {
+      const url = new URL(request.url)
+      const method = request.method
+      if (method === 'GET') {
+        if (grabbing === null) return json({ ok: true, active: false })
+        return json({ ok: true, active: true, status: grabbing.status, done: grabbing.done, error: grabbing.error })
+      }
+      if (method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405)
+      if (grabbing !== null && grabbing.done === false) {
+        return json({ ok: false, error: 'ALREADY_RUNNING' }, 409)
+      }
+      const job = { status: 'Starting browser…', done: false, result: null, error: null }
+      grabbing = job
+      void grabAccountCookie({
+        onStatus: text => { job.status = text },
+      }).then(result => {
+        job.done = true
+        job.result = result
+        job.status = result.ok ? 'Cookie captured' : (result.message ?? 'Failed')
+        if (!result.ok) job.error = result.error
+      }).catch(error => {
+        job.done = true
+        job.error = 'INTERNAL'
+        job.status = error instanceof Error ? error.message : String(error)
+      })
+      return json({ ok: true, active: true })
+    },
+  })
+
+  // The Client calls this with the captured cookie to persist it through the
+  // config editor (never by rewriting cordis.patch.yml directly).
+  const SAVE_PATH = '/api/oi-responses/save-cookie'
+  const disposeSaveRoute = ctx.webServer.register({
+    kind: 'exact',
+    path: SAVE_PATH,
+    async resource(request) {
+      if (request.method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405)
+      let body
+      try { body = await request.json() } catch { return json({ ok: false, error: 'INVALID_JSON' }, 400) }
+      const cookie = typeof body?.cookie === 'string' ? body.cookie.trim() : ''
+      if (cookie.length === 0) return json({ ok: false, error: 'NO_COOKIE' }, 400)
+      const entry = ctx.fiber?.entry
+      const editor = ctx.get('configEditor')
+      if (entry === undefined || editor === undefined) {
+        return json({ ok: false, error: 'NO_EDITOR', message: 'Configuration cannot be saved in this profile.' })
+      }
+      try {
+        await editor.edit(entry, current => ({ ...current, quotaCookie: cookie }))
+        quota.invalidate()
+        return json({ ok: true })
+      } catch (error) {
+        return json({ ok: false, error: 'SAVE_FAILED', message: error instanceof Error ? error.message : String(error) })
+      }
+    },
+  })
+
   ctx.effect(() => () => {
     disposeRoute()
     disposeStateRoute()
+    disposeGrabRoute()
+    disposeSaveRoute()
     handle()
   })
 }
