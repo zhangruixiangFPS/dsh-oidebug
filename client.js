@@ -52,6 +52,8 @@ window.__ModuleLoader__.load({
         quotaGrabDone: 'Cookie 已抓取并保存',
         quotaGrabFail: '抓取失败：',
         quotaOr: '或手动粘贴：',
+        quotaBrowser: '打开浏览器',
+        quotaBrowserAuto: '自动',
       },
       en: {
         title: 'OpenAI Responses',
@@ -94,6 +96,8 @@ window.__ModuleLoader__.load({
         quotaGrabDone: 'Cookie captured and saved',
         quotaGrabFail: 'Capture failed: ',
         quotaOr: 'or paste manually:',
+        quotaBrowser: 'Open browser',
+        quotaBrowserAuto: 'Auto',
       },
     }
 
@@ -283,6 +287,7 @@ window.__ModuleLoader__.load({
       const [quotaChecking, setQuotaChecking] = React.useState(false)
       const [grabbing, setGrabbing] = React.useState(false)
       const [grabStatus, setGrabStatus] = React.useState('')
+      const [grabBrowser, setGrabBrowser] = React.useState('auto')
 
       React.useEffect(() => {
         setBaseURL(value.baseURL ?? 'https://oi-debug.mywwzh.top/v1')
@@ -335,7 +340,12 @@ window.__ModuleLoader__.load({
         setGrabbing(true)
         setGrabStatus(t.quotaGrabOpen)
         try {
-          const start = await fetch('/api/oi-responses/grab-cookie', { method: 'POST', cache: 'no-store' })
+          const start = await fetch('/api/oi-responses/grab-cookie', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ browser: grabBrowser }),
+            cache: 'no-store',
+          })
           const started = await start.json()
           if (!started.ok) throw new Error(started.error ?? 'GRAB_START_FAILED')
           // Poll until the Host finishes the login/capture job.
@@ -434,6 +444,16 @@ window.__ModuleLoader__.load({
           h('div', { style: { fontSize: 14, lineHeight: '20px', color: T.primary } }, t.quotaTitle),
           h('div', { style: { marginTop: 4, color: T.secondary, fontSize: 12, lineHeight: '18px' } }, t.quotaDesc),
           h('div', { style: { display: 'flex', gap: 6, marginTop: 10, alignItems: 'center' } },
+            h('select', {
+              value: grabBrowser,
+              onChange: e => setGrabBrowser(e.target.value),
+              disabled: grabbing,
+              style: { ...inputStyle, width: 'auto', padding: '6px 8px' },
+            },
+              h('option', { value: 'auto' }, t.quotaBrowserAuto),
+              h('option', { value: 'chrome' }, 'Chrome'),
+              h('option', { value: 'edge' }, 'Edge'),
+            ),
             btn(grabbing ? t.quotaGrabbing : t.quotaGrab, grabCookie, true, grabbing),
           ),
           grabbing || grabStatus

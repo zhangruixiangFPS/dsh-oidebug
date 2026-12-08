@@ -125,13 +125,31 @@ export function apply(ctx, config) {
           done: grabbing.done, error: grabbing.error,
         })
       }
-      if (req.method !== 'POST') return sendJson(res, { ok: false, error: 'METHOD_NOT_ALLOWED' }, 405)
-      if (grabbing !== null && grabbing.done === false) {
-        return sendJson(res, { ok: false, error: 'ALREADY_RUNNING' }, 409)
+      if (req.method === 'DELETE') {
+        // Cancel a stuck/abandoned capture job left by a previous attempt.
+        if (grabbing !== null) {
+          grabbing.done = true
+          grabbing.error = 'CANCELLED'
+          grabbing.status = 'Cancelled'
+        }
+        grabbing = null
+        return sendJson(res, { ok: true })
       }
-      const job = { status: 'Starting browser…', done: false, result: null, error: null }
+      if (req.method !== 'POST') return sendJson(res, { ok: false, error: 'METHOD_NOT_ALLOWED' }, 405)
+      let opts = {}
+      try { opts = await readJsonBody(req) } catch { /* empty body is fine */ }
+      const browser = opts.browser === 'chrome' || opts.browser === 'edge' ? opts.browser : undefined
+      // Replace any previous job. A new explicit capture request always wins;
+      // keeping a stale browser job alive only produces ALREADY_RUNNING loops.
+      if (grabbing !== null && grabbing.done === false) {
+        grabbing.done = true
+        grabbing.error = 'SUPERSEDED'
+        grabbing.status = 'Superseded by a new capture'
+      }
+      const job = { status: 'Starting browser…', done: false, result: null, error: null, startedAt: Date.now() }
       grabbing = job
       void grabAccountCookie({
+        browser,
         onStatus: text => { job.status = text },
       }).then(result => {
         job.done = true

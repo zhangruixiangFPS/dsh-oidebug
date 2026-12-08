@@ -19,21 +19,33 @@ const LOGIN_URL = 'https://oi-debug.mywwzh.top/login'
 const COOKIE_DOMAIN = 'oi-debug.mywwzh.top'
 const SITE_ORIGIN = 'https://oi-debug.mywwzh.top'
 
-/** Find a Chromium browser to drive. */
-function findBrowser() {
+/** Candidate executables for each supported browser. */
+const BROWSER_PATHS = {
+  chrome: [
+    `${process.env.PROGRAMFILES || 'C:\\Program Files'}\\Google\\Chrome\\Application\\chrome.exe`,
+    `${process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)'}\\Google\\Chrome\\Application\\chrome.exe`,
+    `${process.env.LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe`,
+    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+  ],
+  edge: [
+    `${process.env.PROGRAMFILES || 'C:\\Program Files'}\\Microsoft\\Edge\\Application\\msedge.exe`,
+    `${process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)'}\\Microsoft\\Edge\\Application\\msedge.exe`,
+    `${process.env.LOCALAPPDATA}\\Microsoft\\Edge\\Application\\msedge.exe`,
+  ],
+}
+
+/** Resolve a browser by name ('chrome' | 'edge' | undefined = auto). */
+function findBrowser(preferred) {
   if (process.env.OI_CHROME_PATH && existsSync(process.env.OI_CHROME_PATH)) {
     return process.env.OI_CHROME_PATH
   }
-  const candidates = platform() === 'win32'
-    ? [
-      `${process.env.PROGRAMFILES || 'C:\\Program Files'}\\Google\\Chrome\\Application\\chrome.exe`,
-      `${process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)'}\\Google\\Chrome\\Application\\chrome.exe`,
-      `${process.env.LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe`,
-      `${process.env.PROGRAMFILES || 'C:\\Program Files'}\\Microsoft\\Edge\\Application\\msedge.exe`,
-      `${process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)'}\\Microsoft\\Edge\\Application\\msedge.exe`,
-    ]
-    : [ '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser' ]
-  return candidates.find(p => p && existsSync(p))
+  const want = preferred === 'chrome' || preferred === 'edge' ? preferred : undefined
+  const order = want !== undefined ? [want] : ['chrome', 'edge']
+  for (const name of order) {
+    const found = (BROWSER_PATHS[name] ?? []).find(p => p && existsSync(p))
+    if (found !== undefined) return found
+  }
+  return undefined
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -99,7 +111,7 @@ async function httpJson(url, timeoutMs = 3000) {
  * @param opts.timeoutMs - overall wait for the user to finish login
  */
 export async function grabAccountCookie(opts = {}) {
-  const browser = findBrowser()
+  const browser = findBrowser(opts.browser)
   if (browser === undefined) {
     return { ok: false, error: 'NO_BROWSER', message: 'No Chrome or Edge installation found.' }
   }
