@@ -93,20 +93,41 @@ export function apply(ctx, config) {
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   })
 
+  // webServer `resource` routes only accept GET/HEAD; routes that must accept
+  // POST use the `handler` form, which owns the full req/res exchange.
+  const sendJson = (res, body, status = 200) => {
+    res.writeHead(status, {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    })
+    res.end(JSON.stringify(body))
+  }
+  const readJsonBody = (req) => new Promise((resolve, reject) => {
+    let raw = ''
+    req.setEncoding('utf8')
+    req.on('data', chunk => { raw += chunk })
+    req.on('end', () => {
+      try { resolve(raw.length === 0 ? {} : JSON.parse(raw)) }
+      catch { reject(new Error('INVALID_JSON')) }
+    })
+    req.on('error', reject)
+  })
+
   const GRAB_PATH = '/api/oi-responses/grab-cookie'
   const disposeGrabRoute = ctx.webServer.register({
     kind: 'exact',
     path: GRAB_PATH,
-    async resource(request) {
-      const url = new URL(request.url)
-      const method = request.method
-      if (method === 'GET') {
-        if (grabbing === null) return json({ ok: true, active: false })
-        return json({ ok: true, active: true, status: grabbing.status, done: grabbing.done, error: grabbing.error })
+    async handler(req, res) {
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        if (grabbing === null) return sendJson(res, { ok: true, active: false })
+        return sendJson(res, {
+          ok: true, active: true, status: grabbing.status,
+          done: grabbing.done, error: grabbing.error,
+        })
       }
-      if (method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405)
+      if (req.method !== 'POST') return sendJson(res, { ok: false, error: 'METHOD_NOT_ALLOWED' }, 405)
       if (grabbing !== null && grabbing.done === false) {
-        return json({ ok: false, error: 'ALREADY_RUNNING' }, 409)
+        return sendJson(res, { ok: false, error: 'ALREADY_RUNNING' }, 409)
       }
       const job = { status: 'Starting browser…', done: false, result: null, error: null }
       grabbing = job
@@ -122,7 +143,7 @@ export function apply(ctx, config) {
         job.error = 'INTERNAL'
         job.status = error instanceof Error ? error.message : String(error)
       })
-      return json({ ok: true, active: true })
+      return sendJson(res, { ok: true, active: true })
     },
   })
 
@@ -132,23 +153,24 @@ export function apply(ctx, config) {
   const disposeSaveRoute = ctx.webServer.register({
     kind: 'exact',
     path: SAVE_PATH,
-    async resource(request) {
-      if (request.method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405)
+    async handler(req, res) {
+      if (req.method !== 'POST') return sendJson(res, { ok: false, error: 'METHOD_NOT_ALLOWED' }, 405)
       let body
-      try { body = await request.json() } catch { return json({ ok: false, error: 'INVALID_JSON' }, 400) }
+      try { body = await readJsonBody(req) }
+      catch { return sendJson(res, { ok: false, error: 'INVALID_JSON' }, 400) }
       const cookie = typeof body?.cookie === 'string' ? body.cookie.trim() : ''
-      if (cookie.length === 0) return json({ ok: false, error: 'NO_COOKIE' }, 400)
+      if (cookie.length === 0) return sendJson(res, { ok: false, error: 'NO_COOKIE' }, 400)
       const entry = ctx.fiber?.entry
       const editor = ctx.get('configEditor')
       if (entry === undefined || editor === undefined) {
-        return json({ ok: false, error: 'NO_EDITOR', message: 'Configuration cannot be saved in this profile.' })
+        return sendJson(res, { ok: false, error: 'NO_EDITOR', message: 'Configuration cannot be saved in this profile.' })
       }
       try {
         await editor.edit(entry, current => ({ ...current, quotaCookie: cookie }))
         quota.invalidate()
-        return json({ ok: true })
+        return sendJson(res, { ok: true })
       } catch (error) {
-        return json({ ok: false, error: 'SAVE_FAILED', message: error instanceof Error ? error.message : String(error) })
+        return sendJson(res, { ok: false, error: 'SAVE_FAILED', message: error instanceof Error ? error.message : String(error) })
       }
     },
   })
