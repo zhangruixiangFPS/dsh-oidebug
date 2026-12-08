@@ -1,3 +1,4 @@
+# 有些 release 是错的！！！
 # OpenAI Responses provider for agent runtime
 
 一个把 DSH 模型请求接入 **OpenAI Responses API** 的插件。上游站点只提供
