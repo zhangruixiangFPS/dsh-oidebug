@@ -998,24 +998,54 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // Small gauge icon for the left navigation row.
+    function NavIcon({ size }) {
+      const s = size ?? 16
+      return h('svg', { width: s, height: s, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'aria-hidden': true },
+        h('path', { d: 'M12 3a9 9 0 1 0 9 9' }),
+        h('path', { d: 'M12 12l5-3' }),
+        h('circle', { cx: 12, cy: 12, r: 1.4, fill: 'currentColor', stroke: 'none' }),
+      )
+    }
+
     function registerSidebarPage(ctx) {
       // ctx.get() returns undefined when a service is absent and never throws;
       // direct property access would throw "cannot get property without inject".
       const tabs = ctx.sidebarRightTabs
-      if (!tabs || !ctx.slots) return
+      if (!ctx.slots) return
+      // Right-sidebar tab (secondary surface).
       try {
-        ctx.effect(() => tabs.register({
-          id: OI_STATUS_ID,
-          kind: OI_STATUS_KIND,
-          priority: 'extension',
-          title: () => 'OI Status',
-        }), 'dsh-oidebug: status tab type')
-        ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
-          { name: 'sidebar.right.pane.tab', key: OI_STATUS_ID, inject: () => ({ locale: ctx.reflect.get('locale') }) },
+        if (tabs) {
+          ctx.effect(() => tabs.register({
+            id: OI_STATUS_ID,
+            kind: OI_STATUS_KIND,
+            priority: 'extension',
+            title: () => 'OI Status',
+          }), 'dsh-oidebug: status tab type')
+          ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
+            { name: 'sidebar.right.pane.tab', key: OI_STATUS_ID, inject: () => ({ locale: ctx.reflect.get('locale') }) },
+            OiStatusBody,
+          )), 'dsh-oidebug: status tab body')
+        }
+      } catch { /* right sidebar unavailable; optional */ }
+
+      // Left main navigation row + its page. This is the one visible in the
+      // primary sidebar next to 会话/插件/插件市场.
+      try {
+        const navLabel = () => {
+          const active = ctx.reflect.get('locale')?.getSnapshot?.().active
+          return active === 'zh' || active === 'zh-CN' ? 'OI 状态' : 'OI Status'
+        }
+        ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register(
+          { name: 'main', key: OI_STATUS_ID, inject: () => ({ locale: ctx.reflect.get('locale') }) },
           OiStatusBody,
-        )), 'dsh-oidebug: status tab body')
-        // No title registration: the chip shows definition.title() ('OI Status').
-      } catch { /* sidebar unavailable; page registration is optional */ }
+        )), 'dsh-oidebug: main status page')
+        ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
+          { name: 'sidebar.panellist', id: OI_STATUS_ID, order: 8, label: navLabel },
+          NavIcon,
+        )), 'dsh-oidebug: left nav row')
+      } catch { /* left sidebar unavailable; optional */ }
     }
 
     return {
