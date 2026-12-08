@@ -999,9 +999,12 @@ window.__ModuleLoader__.load({
     }
 
     function registerSidebarPage(ctx) {
-      if (!ctx.sidebarRightTabs || !ctx.slots) return
+      // ctx.get() returns undefined when a service is absent and never throws;
+      // direct property access would throw "cannot get property without inject".
+      const tabs = ctx.sidebarRightTabs
+      if (!tabs || !ctx.slots) return
       try {
-        ctx.effect(() => ctx.sidebarRightTabs.register({
+        ctx.effect(() => tabs.register({
           id: OI_STATUS_ID,
           kind: OI_STATUS_KIND,
           priority: 'extension',
@@ -1011,17 +1014,14 @@ window.__ModuleLoader__.load({
           { name: 'sidebar.right.pane.tab', key: OI_STATUS_ID, inject: () => ({ locale: ctx.reflect.get('locale') }) },
           OiStatusBody,
         )), 'dsh-oidebug: status tab body')
-        ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
-          { name: 'sidebar.right.pane.tab.title', key: OI_STATUS_ID },
-          () => h('span', null, 'OI'),
-        )), 'dsh-oidebug: status tab title')
+        // No title registration: the chip shows definition.title() ('OI Status').
       } catch { /* sidebar unavailable; page registration is optional */ }
     }
 
     return {
-      inject: ['slots', 'configForms'],
+      inject: ['slots', 'configForms', 'sidebarRightTabs', 'sidebarRight'],
       apply(ctx) {
-        const sidebarRight = ctx.get('sidebarRight')
+        const sidebarRight = ctx.sidebarRight
         const scope = ctx.configForms.get(ENTRY)
         const inject = () => ({ scope, locale: ctx.reflect.get('locale'), sidebarRight })
         const label = () => {

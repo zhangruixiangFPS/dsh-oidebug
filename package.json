@@ -1,6 +1,6 @@
 {
     "name":  "dsh-oidebug",
-    "version":  "1.8.0",
+    "version":  "1.8.2",
     "description":  "OpenAI Responses API provider for DeepSeek Harness 闂?routes model calls through oi-debug.mywwzh.top with a Settings page and streaming support.",
     "type":  "module",
     "license":  "MIT",
@@ -48,7 +48,8 @@
                                "inject":  [
                                               "@deepseek-ai/dsh-client-ui-settings",
                                               "@deepseek-ai/dsh-client-ui-subagent",
-                                              "@deepseek-ai/dsh-api-session-controller"
+                                              "@deepseek-ai/dsh-api-session-controller",
+                                              "@deepseek-ai/dsh-client-ui-sidebar-right"
                                           ]
                            }
             }
