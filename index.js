@@ -6,7 +6,7 @@
 
 import { OiResponsesAdapter } from './src/adapter.js'
 import { PROVIDER } from './src/models.js'
-import { QuotaState } from './src/quota.js'
+import { QuotaState, fetchModelStatus } from './src/quota.js'
 import { grabAccountCookie } from './src/cookie-grab.js'
 
 export { Config } from './config.js'
@@ -96,6 +96,14 @@ export function apply(ctx, config) {
       const result = await quota.fetchAccount(cookie)
       return json(result)
     },
+  })
+
+  // Model availability board from the site's public /api/model-status.
+  const MODEL_STATUS_PATH = '/api/oi-responses/model-status'
+  const disposeStatusRoute = ctx.webServer.register({
+    kind: 'exact',
+    path: MODEL_STATUS_PATH,
+    async resource() { return json(await fetchModelStatus()) },
   })
 
   // One-click cookie capture. Opening a login browser and waiting for sign-in
@@ -210,6 +218,7 @@ export function apply(ctx, config) {
     disposeRoute()
     disposeStateRoute()
     disposeAccountRoute()
+    disposeStatusRoute()
     disposeGrabRoute()
     disposeSaveRoute()
     handle()

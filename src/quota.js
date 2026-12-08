@@ -13,6 +13,42 @@ const CACHE_TTL_MS = 60_000
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
   + '(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0'
 
+/**
+ * Fetch the model-status board from /api/model-status. The upstream returns a
+ * public availability timeline per model (no cookie required). We pass through
+ * the models array and generated_at, dropping the large raw `values` tail to
+ * keep the payload small unless requested.
+ */
+export async function fetchModelStatus() {
+  try {
+    const res = await fetch('https://oi-debug.mywwzh.top/api/model-status?t=' + Date.now(), {
+      headers: { 'user-agent': UA, accept: 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+    })
+    const json = await res.json()
+    if (!res.ok || json?.code !== 200 || !Array.isArray(json.models)) {
+      return { ok: false, error: 'STATUS_FETCH_FAILED', status: res.status }
+    }
+    return {
+      ok: true,
+      generatedAt: json.generated_at ?? null,
+      models: json.models.map(m => ({
+        id: m.model_name,
+        name: m.display_name ?? m.model_name,
+        effort: m.effort ?? null,
+        current: m.current ?? null,
+        uptime5h: typeof m.uptime_5h === 'number' ? m.uptime_5h : null,
+        uptime24h: typeof m.uptime_24h === 'number' ? m.uptime_24h : null,
+        uptime7d: typeof m.uptime_7d === 'number' ? m.uptime_7d : null,
+        // Keep the timeline for the compact availability grid.
+        values: Array.isArray(m.values) ? m.values.map(v => v === null ? null : Boolean(v)) : [],
+      })),
+    }
+  } catch (error) {
+    return { ok: false, error: 'STATUS_TRANSPORT', message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
 export class QuotaState {
   constructor() {
     this.state = {

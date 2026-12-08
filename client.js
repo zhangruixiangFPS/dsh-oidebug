@@ -62,6 +62,13 @@ window.__ModuleLoader__.load({
         quotaOpenAccount: '在 oi-debug 打开账户页',
         quotaChart: '每日 Token 用量（近 30 天）',
         quotaNoChart: '暂无图表数据',
+        modelStatus: '模型状态监测',
+        modelStatusDesc: '近 7 天模型可用性。点击格子或模型名可查看详情。',
+        modelStatusOpen: '打开状态页',
+        modelStatusRefresh: '刷新状态',
+        modelStatusUptime: '可用率',
+        modelStatusUpdated: '更新于',
+        modelStatusLoading: '加载中…',
       },
       en: {
         title: 'OpenAI Responses',
@@ -114,6 +121,13 @@ window.__ModuleLoader__.load({
         quotaOpenAccount: 'Open account page on oi-debug',
         quotaChart: 'Daily token usage (last 30 days)',
         quotaNoChart: 'No chart data yet',
+        modelStatus: 'Model status',
+        modelStatusDesc: '7-day availability. Hover a cell or a model name for details.',
+        modelStatusOpen: 'Open status page',
+        modelStatusRefresh: 'Refresh status',
+        modelStatusUptime: 'uptime',
+        modelStatusUpdated: 'Updated',
+        modelStatusLoading: 'Loading…',
       },
     }
 
@@ -556,6 +570,8 @@ window.__ModuleLoader__.load({
             : null,
         ),
 
+        h(ModelStatusPanel, { locale }),
+
         h('div', {
           style: {
             marginTop: 16, padding: '10px 12px', borderRadius: T.radiusSm,
@@ -696,6 +712,91 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // Model availability board from /status. Hovering a cell shows its state;
+    // clicking a model row keeps its detail visible.
+    function useModelStatus(rev) {
+      const [data, setData] = React.useState(null)
+      React.useEffect(() => {
+        let alive = true
+        setData(null)
+        fetch('/api/oi-responses/model-status', { cache: 'no-store' })
+          .then(r => r.ok ? r.json() : null)
+          .then(j => { if (alive && j?.ok) setData(j) })
+          .catch(() => {})
+        return () => { alive = false }
+      }, [rev])
+      return data
+    }
+
+    function ModelStatusPanel({ locale }) {
+      const lang = useLang(locale)
+      const t = DICT[lang] ?? DICT.en
+      const [rev, setRev] = React.useState(0)
+      const [open, setOpen] = React.useState(null)
+      const [cell, setCell] = React.useState(null)
+      const data = useModelStatus(rev)
+      const openStatus = () => {
+        const a = document.createElement('a')
+        a.href = 'https://oi-debug.mywwzh.top/status'
+        a.target = '_blank'
+        a.rel = 'noopener noreferrer'
+        document.body.appendChild(a); a.click(); a.remove()
+      }
+      const pct = n => typeof n === 'number' ? `${(n * 100).toFixed(1)}%` : '—'
+      const stateColor = v => v === null ? 'rgba(127,127,127,.35)' : v ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-error-primary)'
+
+      return h('div', { style: { padding: '14px 0', borderBottom: `0.5px solid ${T.borderStrong}` } },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+          h('div', { style: { fontSize: 14, lineHeight: '20px', color: T.primary } }, t.modelStatus),
+          h('div', { style: { display: 'flex', gap: 6 } },
+            h('button', {
+              type: 'button', title: t.modelStatusRefresh,
+              onClick: () => setRev(v => v + 1),
+              style: { cursor: 'pointer', background: 'transparent', border: 'none', color: T.secondary, fontSize: 13, padding: '2px 6px', borderRadius: T.radiusSm, fontFamily: 'inherit' },
+            }, '⟳'),
+            h('button', {
+              type: 'button', title: t.modelStatusOpen,
+              onClick: openStatus,
+              style: { cursor: 'pointer', background: 'transparent', border: 'none', color: T.secondary, fontSize: 13, padding: '2px 6px', borderRadius: T.radiusSm, fontFamily: 'inherit' },
+            }, '↗'),
+          ),
+        ),
+        h('div', { style: { marginTop: 4, color: T.secondary, fontSize: 12, lineHeight: '18px' } }, t.modelStatusDesc),
+        !data
+          ? h('div', { style: { marginTop: 8, fontSize: 11, color: T.tertiary } }, t.modelStatusLoading)
+          : h('div', { style: { marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 } },
+              data.generatedAt
+                ? h('div', { style: { fontSize: 10, color: T.tertiary } }, `${t.modelStatusUpdated}: ${data.generatedAt}`)
+                : null,
+              data.models.map(m => h('div', { key: m.id, style: { border: `0.5px solid ${T.border}`, borderRadius: T.radiusSm, padding: '6px 8px' } },
+                h('button', {
+                  type: 'button',
+                  onClick: () => setOpen(open === m.id ? null : m.id),
+                  style: { display: 'flex', justifyContent: 'space-between', width: '100%', cursor: 'pointer', background: 'transparent', border: 'none', padding: 0, color: T.primary, fontSize: 12, fontFamily: 'inherit', textAlign: 'left' },
+                  title: m.id,
+                },
+                  h('span', null, m.name),
+                  h('span', { style: { color: m.current === 'ok' ? T.success : T.error, fontSize: 11 } }, `${t.modelStatusUptime} 5h ${pct(m.uptime5h)} · 24h ${pct(m.uptime24h)}`),
+                ),
+                h('div', { style: { display: 'flex', gap: 1, marginTop: 5, height: 10 } },
+                  m.values.map((v, i) => h('span', {
+                    key: i,
+                    onMouseEnter: () => setCell(`${m.name} #${i}: ${v === null ? '—' : v ? 'OK' : 'down'}`),
+                    onMouseLeave: () => setCell(null),
+                    title: v === null ? 'no data' : v ? 'ok' : 'down',
+                    style: { flex: 1, minWidth: 2, borderRadius: 1, background: stateColor(v), cursor: 'crosshair' },
+                  })),
+                ),
+                open === m.id
+                  ? h('div', { style: { marginTop: 6, fontSize: 10, color: T.secondary } },
+                      `${m.id} · ${m.effort ?? ''} · 7d ${pct(m.uptime7d)}`)
+                  : null,
+              )),
+              cell ? h('div', { style: { marginTop: 4, fontSize: 10, color: T.tertiary } }, cell) : null,
+            ),
+      )
+    }
+
     function useAccountData(refreshKey) {
       const [data, setData] = React.useState(null)
       React.useEffect(() => {
@@ -712,7 +813,12 @@ window.__ModuleLoader__.load({
     function QuotaPill({ locale, scope }) {
       const lang = useLang(locale)
       const t = DICT[lang] ?? DICT.en
-      const { state, refresh } = useQuotaState()
+      const { state, refresh: refreshQuota } = useQuotaState()
+      const [refreshing, setRefreshing] = React.useState(false)
+      const refresh = React.useCallback(async () => {
+        setRefreshing(true)
+        try { await refreshQuota() } finally { setRefreshing(false) }
+      }, [refreshQuota])
       const snap = useScope(scope)
       const color = snap?.value?.quotaBarColor || '#ffffff'
       const auto = snap?.value?.quotaAutoRefresh !== false
@@ -725,6 +831,12 @@ window.__ModuleLoader__.load({
         return () => clearInterval(timer)
       }, [auto, refresh])
 
+      if (!document.getElementById('oi-quota-spin-style')) {
+        const st = document.createElement('style')
+        st.id = 'oi-quota-spin-style'
+        st.textContent = '@keyframes oi-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}'
+        document.head.appendChild(st)
+      }
       const accountUrl = 'https://oi-debug.mywwzh.top/account'
       const openAccount = () => {
         const anchor = document.createElement('a')
@@ -735,20 +847,28 @@ window.__ModuleLoader__.load({
         anchor.click()
         anchor.remove()
       }
-      const btn = (label, onClick, title) => h('button', {
-        type: 'button', onClick, title,
+      const btn = (label, onClick, title, spinning = false) => h('button', {
+        type: 'button', onClick, title, disabled: spinning,
         style: {
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          width: 20, height: 20, padding: 0, cursor: 'pointer',
+          width: 20, height: 20, padding: 0, cursor: spinning ? 'default' : 'pointer',
           color: T.secondary, background: 'transparent', border: 'none',
           borderRadius: T.radiusSm, fontFamily: 'inherit', fontSize: 12,
+          transition: 'background .15s, color .15s, transform .15s',
+          opacity: spinning ? 0.6 : 1,
         },
-      }, label)
+        onMouseEnter: e => { if (!spinning) e.currentTarget.style.background = 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,.18))' },
+        onMouseLeave: e => { e.currentTarget.style.background = 'transparent' },
+        onMouseDown: e => { if (!spinning) e.currentTarget.style.transform = 'scale(.9)' },
+        onMouseUp: e => { e.currentTarget.style.transform = 'none' },
+      }, spinning
+        ? h('span', { style: { display: 'inline-block', animation: 'oi-spin 1s linear infinite' } }, label)
+        : label)
 
       if (five === null && month === null) {
         return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 4 } },
           btn('↗', openAccount, t.quotaOpenAccount),
-          btn('⟳', refresh, t.quotaRefresh),
+          btn('⟳', refresh, t.quotaRefresh, refreshing),
         )
       }
       return h('span', {
@@ -756,8 +876,10 @@ window.__ModuleLoader__.load({
         'data-oi-quota-bars': '',
       },
         h('span', {
-          style: { display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' },
+          style: { display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', borderRadius: 10, transition: 'opacity .15s' },
           onClick: openAccount, title: t.quotaOpenAccount,
+          onMouseEnter: e => { e.currentTarget.style.opacity = '0.75' },
+          onMouseLeave: e => { e.currentTarget.style.opacity = '1' },
         },
           h(QuotaBar, { title: '5h', used: five, color }),
           month !== null ? h(QuotaBar, { title: '30d', used: month, color }) : null,
