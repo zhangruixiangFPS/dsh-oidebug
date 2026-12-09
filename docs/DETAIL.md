@@ -26,16 +26,21 @@ reference, then the launch environment. It is sent as
 | Model | Identifier | Reasoning effort |
 | --- | --- | --- |
 | GPT-6 Luna | `gpt-6-luna` | `xhigh` |
-| GPT-6.1 Terra | `gpt-6.1-terra` | `medium` |
+| GPT-6.1 Terra | `gpt-6.1-terra` | `high` |
 | GPT-6.2 Sol | `gpt-6.2-sol` | `high` |
 | GPT-6.2 Astra | `gpt-6.2-astra` | `xhigh` |
 | Claude Haiku 5.5 | `claude-haiku-5-5` | `high` |
 | Claude Sonnet 5.5 | `claude-sonnet-5-5` | `xhigh` |
 
-Each model accepts exactly one preset reasoning effort. The adapter advertises
-that effort as the default and rejects any other value locally, before any
-network request is made. Actual model availability depends on the current
-subscription group.
+Each model advertises one or more reasoning efforts; the first is the default.
+The table above shows the built-in defaults, which follow the upstream. You can
+override them from **Settings → OI Responses → Reasoning efforts** with a JSON
+map (`{"gpt-6.1-terra":"high"}`), multiple efforts per model
+(`{"gpt-6.1-terra":"medium,high"}`), or a semicolon list
+(`gpt-6.1-terra=high; gpt-6-luna=medium,xhigh`). Valid values are
+`minimal`, `low`, `medium`, `high`, `xhigh`. The adapter rejects any other value
+locally, before a network request is made. Actual availability depends on the
+current subscription group.
 
 ## Agent model display
 

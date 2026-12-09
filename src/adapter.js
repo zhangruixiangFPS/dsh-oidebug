@@ -5,7 +5,7 @@
  */
 
 import { attributionHeaders } from './runtime.js'
-import { PROVIDER, listModels, resolveModel, findModel } from './models.js'
+import { PROVIDER, listModels, resolveModel, findModel, parseEffortOverrides, assertEffort } from './models.js'
 import { buildRequest, endpointOf } from './protocol.js'
 import { readEvents } from './sse.js'
 import { toChunks } from './stream.js'
@@ -48,9 +48,14 @@ export class OiResponsesAdapter {
     return listModels()
   }
 
+  /** Effective per-model effort overrides from Config (volatile). */
+  #effortOverrides() {
+    return parseEffortOverrides(this.#read('reasoningEfforts', ''))
+  }
+
   async resolveModel(provider, model, signal) {
     if (signal?.aborted === true) throw new DOMException('Aborted', 'AbortError')
-    return resolveModel(provider, model)
+    return resolveModel(provider, model, this.#effortOverrides())
   }
 
   async prepareCall(provider, model, signal) {
@@ -119,14 +124,8 @@ export class OiResponsesAdapter {
         error.code = 'MODEL_UNSUPPORTED'
         throw error
       }
-      if (options.reasoningEffort !== undefined && !spec.efforts.includes(options.reasoningEffort)) {
-        const error = new Error(
-          `unsupported reasoning effort "${options.reasoningEffort}" for model "${options.model}"; `
-          + `allowed: ${spec.efforts.join(', ')}`,
-        )
-        error.code = 'UNSUPPORTED_REASONING_EFFORT'
-        throw error
-      }
+      // Validate against the effective (possibly user-configured) efforts.
+      assertEffort(options.model, options.reasoningEffort, this.#effortOverrides())
 
       const apiKey = await this.resolveApiKey()
       const body = buildRequest(options, this.config)

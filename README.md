@@ -100,7 +100,7 @@ dsh plugin --profile web add github:zhangruixiangFPS/dsh-oidebug
 | 模型 | 标识 | 思考强度（固定） |
 | --- | --- | --- |
 | GPT-6 Luna | `gpt-6-luna` | xhigh |
-| GPT-6.1 Terra | `gpt-6.1-terra` | medium |
+| GPT-6.1 Terra | `gpt-6.1-terra` | high |
 | GPT-6.2 Sol | `gpt-6.2-sol` | high |
 | GPT-6.2 Astra | `gpt-6.2-astra` | xhigh |
 | Claude Haiku 5.5 | `claude-haiku-5-5` | high |

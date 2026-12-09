@@ -76,6 +76,8 @@ window.__ModuleLoader__.load({
         resetFail: '使用失败：',
         resetConfirm: '使用这张卡后额度立即重置且不可撤销，确定使用吗？',
         openSide: '在侧边栏打开',
+        effortsTitle: '思考强度',
+        effortsDesc: '按模型设置可用思考强度，留空用内置默认。支持 JSON 如 {"gpt-6.1-terra":"high"}，或 "gpt-6.1-terra=high; gpt-6-luna=medium,xhigh"。可用值：minimal/low/medium/high/xhigh。',
       },
       en: {
         title: 'OpenAI Responses',
@@ -142,6 +144,8 @@ window.__ModuleLoader__.load({
         resetFail: 'Failed: ',
         resetConfirm: 'Using this card resets the quota immediately and cannot be undone. Continue?',
         openSide: 'Open in sidebar',
+        effortsTitle: 'Reasoning efforts',
+        effortsDesc: 'Set available reasoning efforts per model; leave blank for built-in defaults. JSON like {"gpt-6.1-terra":"high"} or "gpt-6.1-terra=high; gpt-6-luna=medium,xhigh". Values: minimal/low/medium/high/xhigh.',
       },
     }
 
@@ -334,6 +338,7 @@ window.__ModuleLoader__.load({
       const [grabBrowser, setGrabBrowser] = React.useState('auto')
       const [barColor, setBarColor] = React.useState(value.quotaBarColor ?? '#ffffff')
       const [autoRefresh, setAutoRefresh] = React.useState(value.quotaAutoRefresh !== false)
+      const [efforts, setEfforts] = React.useState(value.reasoningEfforts ?? '')
       const [accountRev, setAccountRev] = React.useState(0)
       const account = useAccountData(accountRev)
 
@@ -342,7 +347,8 @@ window.__ModuleLoader__.load({
         setTimeoutMs(String(value.timeoutMs ?? 180000))
         setBarColor(value.quotaBarColor ?? '#ffffff')
         setAutoRefresh(value.quotaAutoRefresh !== false)
-      }, [value.baseURL, value.timeoutMs, value.quotaBarColor, value.quotaAutoRefresh])
+        setEfforts(value.reasoningEfforts ?? '')
+      }, [value.baseURL, value.timeoutMs, value.quotaBarColor, value.quotaAutoRefresh, value.reasoningEfforts])
 
       const userLayer = snapshot?.user && typeof snapshot.user === 'object' ? snapshot.user : {}
       const configured = Object.prototype.hasOwnProperty.call(userLayer, 'apiKey') || Boolean(value.apiKey)
@@ -361,6 +367,8 @@ window.__ModuleLoader__.load({
           const c = barColor.trim()
           if (c && c !== value.quotaBarColor) { await scope.set('quotaBarColor', c); wrote = true }
           if (autoRefresh !== (value.quotaAutoRefresh !== false)) { await scope.set('quotaAutoRefresh', autoRefresh); wrote = true }
+          const e = efforts.trim()
+          if (e !== (value.reasoningEfforts ?? '')) { await scope.set('reasoningEfforts', e); wrote = true }
           setApiKey('')
           setStatus(wrote
             ? { text: t.saved, kind: 'success' }
@@ -482,6 +490,13 @@ window.__ModuleLoader__.load({
           h('input', {
             type: 'number', min: 1000, step: 1000, value: timeoutMs,
             onChange: e => setTimeoutMs(e.target.value), onFocus: focus, onBlur: blur, style: inputStyle,
+          })),
+
+        h(Row, { title: t.effortsTitle, description: t.effortsDesc },
+          h('input', {
+            type: 'text', value: efforts, onChange: e => setEfforts(e.target.value),
+            onFocus: focus, onBlur: blur, style: inputStyle, spellCheck: false,
+            placeholder: '{"gpt-6.1-terra":"high"}',
           })),
 
         h(Row, { title: t.quotaBarColor, description: t.quotaBarColorDesc },

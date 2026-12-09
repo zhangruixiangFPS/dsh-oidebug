@@ -25,4 +25,10 @@ export const Config = z.object({
   quotaBarColor: z.string().default('#ffffff').volatile(),
   /** Auto-refresh quota state every minute. */
   quotaAutoRefresh: z.boolean().default(true).volatile(),
+  /**
+   * Per-model reasoning effort override. Accepts JSON, e.g.
+   * {"gpt-6.1-terra":"high","gpt-6-luna":"medium,xhigh"}, or semicolon form
+   * "gpt-6.1-terra=high; gpt-6-luna=medium,xhigh".
+   */
+  reasoningEfforts: z.string().default('').volatile(),
 })

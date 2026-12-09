@@ -1,58 +1,58 @@
 {
-  "name": "dsh-oidebug",
-  "version": "1.8.3",
-  "description": "OpenAI Responses API provider for the agent runtime — routes model calls through oi-debug.mywwzh.top with a Settings page, quota bars and streaming support.",
-  "type": "module",
-  "license": "MIT",
-  "author": "zhangruixiangFPS",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/zhangruixiangFPS/dsh-oidebug.git"
-  },
-  "homepage": "https://github.com/zhangruixiangFPS/dsh-oidebug",
-  "keywords": [
-    "deepseek",
-    "harness",
-    "dsh",
-    "dsh-plugin",
-    "openai-responses",
-    "llm",
-    "provider"
-  ],
-  "engines": {
-    "node": ">=20"
-  },
-  "exports": {
-    ".": "./index.js",
-    "./client": "./client.js",
-    "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg"
-  },
-  "files": [
-    "README.md",
-    "index.js",
-    "client.js",
-    "config.js",
-    "cordis.patch.yml",
-    "src",
-    "locale/*.json",
-    "docs",
-    "icon.svg"
-  ],
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-subagent",
-        "@deepseek-ai/dsh-api-session-controller",
-        "@deepseek-ai/dsh-client-ui-sidebar-right",
-        "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-layout"
-      ]
-    }
-  }
+    "name":  "dsh-oidebug",
+    "version":  "1.9.0",
+    "description":  "OpenAI Responses API provider for the agent runtime 鈥?routes model calls through oi-debug.mywwzh.top with a Settings page, quota bars and streaming support.",
+    "type":  "module",
+    "license":  "MIT",
+    "author":  "zhangruixiangFPS",
+    "repository":  {
+                       "type":  "git",
+                       "url":  "https://github.com/zhangruixiangFPS/dsh-oidebug.git"
+                   },
+    "homepage":  "https://github.com/zhangruixiangFPS/dsh-oidebug",
+    "keywords":  [
+                     "deepseek",
+                     "harness",
+                     "dsh",
+                     "dsh-plugin",
+                     "openai-responses",
+                     "llm",
+                     "provider"
+                 ],
+    "engines":  {
+                    "node":  "\u003e=20"
+                },
+    "exports":  {
+                    ".":  "./index.js",
+                    "./client":  "./client.js",
+                    "./locale/*.json":  "./locale/*.json",
+                    "./icon":  "./icon.svg"
+                },
+    "files":  [
+                  "README.md",
+                  "index.js",
+                  "client.js",
+                  "config.js",
+                  "cordis.patch.yml",
+                  "src",
+                  "locale/*.json",
+                  "docs",
+                  "icon.svg"
+              ],
+    "dsh":  {
+                "bundle":  {
+                               "patch":  "./cordis.patch.yml"
+                           },
+                "client":  {
+                               "platform":  "web",
+                               "inject":  [
+                                              "@deepseek-ai/dsh-client-ui-settings",
+                                              "@deepseek-ai/dsh-client-ui-subagent",
+                                              "@deepseek-ai/dsh-api-session-controller",
+                                              "@deepseek-ai/dsh-client-ui-sidebar-right",
+                                              "@deepseek-ai/dsh-client-ui-sidebar",
+                                              "@deepseek-ai/dsh-client-ui-layout"
+                                          ]
+                           }
+            }
 }
