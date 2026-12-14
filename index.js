@@ -11,7 +11,7 @@ import { grabAccountCookie } from './src/cookie-grab.js'
 
 export { Config } from './config.js'
 
-export const inject = ['llm', 'credentials', 'webServer']
+export const inject = ['llm', 'credentials', 'webServer', 'attachments']
 export const name = 'dsh-oidebug'
 
 export function apply(ctx, config) {

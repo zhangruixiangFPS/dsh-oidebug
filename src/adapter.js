@@ -121,7 +121,9 @@ export class OiResponsesAdapter {
     const refs = this.#imageRefs(messages)
     const out = new Map()
     if (refs.length === 0) return out
-    const attachments = this.ctx?.attachments
+    const attachments = typeof this.ctx?.get === 'function'
+      ? this.ctx.get('attachments')
+      : this.ctx?.attachments
     if (attachments === undefined) return out
     await Promise.all(refs.map(async ref => {
       try {
