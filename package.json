@@ -1,7 +1,7 @@
 {
     "name":  "dsh-oidebug",
-    "version":  "1.9.0",
-    "description":  "OpenAI Responses API provider for the agent runtime 鈥?routes model calls through oi-debug.mywwzh.top with a Settings page, quota bars and streaming support.",
+    "version":  "2.0.0",
+    "description":  "OpenAI Responses API provider for the agent runtime 閳?routes model calls through oi-debug.mywwzh.top with a Settings page, quota bars and streaming support.",
     "type":  "module",
     "license":  "MIT",
     "author":  "zhangruixiangFPS",

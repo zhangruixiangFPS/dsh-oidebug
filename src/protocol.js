@@ -11,7 +11,7 @@ function inputText(text, role = 'user') {
 }
 
 /** Convert DSH content blocks into Responses input items for one message. */
-function messageToItems(message) {
+function messageToItems(message, images) {
   const role = message.role
   const content = Array.isArray(message.content) ? message.content : []
   const items = []
@@ -68,13 +68,19 @@ function messageToItems(message) {
     if (block.type === 'text') {
       parts.push({ type: 'input_text', text: block.text })
     } else if (block.type === 'image') {
-      // Image bytes are not supported on this text-only route; the harness
-      // normally replaces images with deterministic placeholder text first.
-      const url = block.url ?? block.dataUrl
-      if (typeof url === 'string') {
-        parts.push({ type: 'input_image', detail: 'auto', image_url: url })
+      // Send the actual image when the adapter resolved request bytes;
+      // otherwise fall back to a deterministic placeholder.
+      const key = block.attachment?.attachmentId
+      const prepared = key !== undefined ? images?.get(key) : undefined
+      if (prepared?.dataUrl) {
+        parts.push({ type: 'input_image', detail: 'auto', image_url: prepared.dataUrl })
+      } else if (typeof block.url === 'string') {
+        parts.push({ type: 'input_image', detail: 'auto', image_url: block.url })
+      } else if (typeof block.dataUrl === 'string') {
+        parts.push({ type: 'input_image', detail: 'auto', image_url: block.dataUrl })
       } else {
-        parts.push({ type: 'input_text', text: '[image attachment]' })
+        const name = block.attachment?.name ? ` (${block.attachment.name})` : ''
+        parts.push({ type: 'input_text', text: `[image attachment${name}]` })
       }
     } else {
       parts.push({ type: 'input_text', text: JSON.stringify(block) })
@@ -100,11 +106,11 @@ function collectInstructions(options) {
   return instructions.length > 0 ? instructions.join('\n\n') : undefined
 }
 
-export function buildRequest(options, config) {
+export function buildRequest(options, config, images) {
   const messages = Array.isArray(options.messages) ? options.messages : []
   const input = []
   for (const message of messages) {
-    input.push(...messageToItems(message))
+    input.push(...messageToItems(message, images))
   }
   if (input.length === 0 && typeof options.system === 'string') {
     input.push(inputText('Follow the instructions.', 'user'))

@@ -109,7 +109,8 @@ export function listModels() {
     provider: PROVIDER,
     id: model.id,
     name: model.name,
-    inputModalities: ['text'],
+    // The upstream accepts images through the Responses `input_image` item.
+    inputModalities: ['text', 'image'],
   }))
 }
 
@@ -126,7 +127,7 @@ export function resolveModel(provider, model, overrides) {
     provider,
     id: found.id,
     name: found.name,
-    inputModalities: ['text'],
+    inputModalities: ['text', 'image'],
     context: { contextWindow: found.contextWindow ?? DEFAULT_CONTEXT_WINDOW },
     reasoning: {
       efforts: efforts.map(id => ({ id, name: EFFORT_NAMES[id] ?? id })),

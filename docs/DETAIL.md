@@ -62,5 +62,7 @@ run.
   `input_tokens_details.cached_tokens`, and `output_tokens_details.reasoning_tokens`.
 - Upstream error codes are mapped to DSH failure codes such as `AUTH`,
   `QUOTA`, `RATE_LIMIT`, `SERVER`, and `TRANSPORT`.
-- This is a text-only route; image attachments are represented as placeholder
-  text rather than sent as bytes.
+- Images are supported: the adapter reads the request bytes from the Host
+  attachment store and sends each image as an `input_image` item with a
+  base64-encoded data URL (the format the Responses API accepts). If the bytes
+  cannot be resolved, a deterministic placeholder is used instead.

@@ -100,6 +100,55 @@ export class OiResponsesAdapter {
     return key.trim()
   }
 
+  /** Collect image attachment refs from the request messages. */
+  #imageRefs(messages) {
+    const refs = new Map()
+    for (const message of Array.isArray(messages) ? messages : []) {
+      for (const block of Array.isArray(message?.content) ? message.content : []) {
+        if (block?.type === 'image' && block.offloaded !== true && block.attachment?.attachmentId !== undefined) {
+          refs.set(block.attachment.attachmentId, block.attachment)
+        }
+      }
+    }
+    return [...refs.values()]
+  }
+
+  /**
+   * Resolve request image bytes into base64 data URLs using the Host
+   * attachment service. Returns a Map<attachmentId, { dataUrl }>.
+   */
+  async #prepareImages(messages, signal) {
+    const refs = this.#imageRefs(messages)
+    const out = new Map()
+    if (refs.length === 0) return out
+    const attachments = this.ctx?.attachments
+    if (attachments === undefined) return out
+    await Promise.all(refs.map(async ref => {
+      try {
+        const version = typeof attachments.readImageRequest === 'function'
+          ? await attachments.readImageRequest(ref, {
+              width: ref.width,
+              height: ref.height,
+              maxBytes: 4 * 1024 * 1024,
+            }, signal)
+          : await attachments.readImage(ref, signal)
+        if (version?.data instanceof Uint8Array) {
+          // Portable base64 without relying on Buffer (browser/edge runtimes).
+          let binary = ''
+          const bytes = version.data
+          const CHUNK = 0x8000
+          for (let i = 0; i < bytes.length; i += CHUNK) {
+            binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK))
+          }
+          const b64 = typeof btoa === 'function' ? btoa(binary) : Buffer.from(bytes).toString('base64')
+          const media = version.mediaType ?? ref.mediaType ?? 'image/png'
+          out.set(ref.attachmentId, { dataUrl: `data:${media};base64,${b64}` })
+        }
+      } catch { /* leave a placeholder for this image */ }
+    }))
+    return out
+  }
+
   stream(options) {
     return this.#stream(options)
   }
@@ -128,7 +177,8 @@ export class OiResponsesAdapter {
       assertEffort(options.model, options.reasoningEffort, this.#effortOverrides())
 
       const apiKey = await this.resolveApiKey()
-      const body = buildRequest(options, this.config)
+      const images = await this.#prepareImages(options.messages, options.signal)
+      const body = buildRequest(options, this.config, images)
       controller = new AbortController()
       onAbort = () => controller.abort()
       options.signal?.addEventListener('abort', onAbort, { once: true })
